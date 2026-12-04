@@ -59,4 +59,12 @@ config :phoenix, :json_library, Jason
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
+config :pathfinder, Pathfinder.Agent,
+  adapter: Pathfinder.LLM.Anthropic,
+  timeout: 25_000
+
+config :pathfinder, Pathfinder.Agent.CircuitBreaker,
+  threshold: 3,
+  cooldown_ms: 60_000
+
 import_config "#{config_env()}.exs"

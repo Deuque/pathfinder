@@ -23,6 +23,21 @@ end
 config :pathfinder, PathfinderWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+if config_env() != :test do
+  config :pathfinder, Pathfinder.LLM.Anthropic, api_key: System.get_env("ANTHROPIC_API_KEY")
+
+  llm =
+    case System.get_env("LLM_MODE", "live") do
+      "live" -> [adapter: Pathfinder.LLM.Anthropic]
+      "fake" -> [adapter: Pathfinder.LLM.Fake]
+      "fail" -> [adapter: Pathfinder.LLM.Failing]
+      "slow" -> [adapter: Pathfinder.LLM.Slow, timeout: 3_000]
+      other -> raise "LLM_MODE must be live, fake, fail or slow, got: #{inspect(other)}"
+    end
+
+  config :pathfinder, Pathfinder.Agent, llm
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :pathfinder, PathfinderWeb.Endpoint,

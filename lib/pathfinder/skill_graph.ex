@@ -34,6 +34,9 @@ defmodule Pathfinder.SkillGraph do
     :persistent_term.put(@key, %{by_id: by_id, children: children})
   end
 
+  @spec all() :: [Skill.t()]
+  def all, do: graph().by_id |> Map.values() |> Enum.sort_by(& &1.id)
+
   @spec get(pos_integer()) :: Skill.t() | nil
   def get(id), do: Map.get(graph().by_id, id)
 

@@ -1,0 +1,36 @@
+defmodule Pathfinder.LLM.Fake do
+  @moduledoc """
+  `LLM_MODE=fake`: answers instantly in the shape the real model would, so the
+  AI path of the UI can be tried offline. Every answer is labelled as fake.
+  """
+
+  @behaviour Pathfinder.LLM
+
+  alias Pathfinder.Agent.{GoalInterpreter, StepCoach}
+
+  @impl true
+  def complete(%{feature: :interpret_goal, input: %{text: text}}) do
+    guess = GoalInterpreter.rules(text)
+
+    {:ok,
+     %{
+       "kind" => Atom.to_string(guess.kind),
+       "target_ids" => guess.target_ids,
+       "rationale" => "[fake AI] " <> guess.rationale
+     }}
+  end
+
+  def complete(%{feature: :coach_step, input: %{skill: skill}}) do
+    sessions =
+      for session <- StepCoach.rules(skill, []) do
+        %{
+          "title" => "[fake AI] " <> session.title,
+          "minutes" => session.minutes,
+          "task" => session.task,
+          "self_check" => session.self_check
+        }
+      end
+
+    {:ok, %{"sessions" => sessions}}
+  end
+end

@@ -16,6 +16,8 @@ defmodule Pathfinder.Application do
        repos: Application.fetch_env!(:pathfinder, :ecto_repos), skip: skip_migrations?()},
       {DNSCluster, query: Application.get_env(:pathfinder, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Pathfinder.PubSub},
+      {Task.Supervisor, name: Pathfinder.TaskSupervisor},
+      Pathfinder.Agent.CircuitBreaker,
       # Start a worker by calling: Pathfinder.Worker.start_link(arg)
       # {Pathfinder.Worker, arg},
       # Start to serve requests, typically the last entry

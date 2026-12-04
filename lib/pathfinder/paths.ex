@@ -44,6 +44,13 @@ defmodule Pathfinder.Paths do
     )
   end
 
+  @spec get_version(pos_integer(), pos_integer()) :: Path.t() | nil
+  def get_version(profile_id, version) do
+    Path
+    |> Repo.get_by(profile_id: profile_id, version: version)
+    |> Repo.preload(:steps)
+  end
+
   @spec plan(Profile.t(), String.t()) :: {:ok, Path.t()} | {:error, term()}
   def plan(%Profile{} = profile, reason) do
     levels = Map.new(profile.skills, &{&1.skill_id, &1.level})

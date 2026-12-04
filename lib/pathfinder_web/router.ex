@@ -17,7 +17,8 @@ defmodule PathfinderWeb.Router do
   scope "/", PathfinderWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    live "/", ProfileLive.Index, :index
+    live "/profiles/:id", ProfileLive.Show, :show
   end
 
   # Other scopes may use custom stacks.

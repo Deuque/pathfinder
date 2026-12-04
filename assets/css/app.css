@@ -103,3 +103,14 @@
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
 /* This file is for your main application CSS */
+
+/* The skill map's corkboard. */
+.corkboard {
+  background-color: #a47c55;
+  background-image:
+    radial-gradient(rgba(60, 35, 15, 0.35) 1px, transparent 1.5px),
+    radial-gradient(rgba(255, 235, 200, 0.18) 1px, transparent 1.5px);
+  background-size: 9px 9px, 13px 13px;
+  background-position: 0 0, 4px 6px;
+  box-shadow: inset 0 0 0 6px #6d4c2f, inset 0 0 40px rgba(0, 0, 0, 0.35);
+}

@@ -33,4 +33,13 @@ defmodule Pathfinder.LLM.Fake do
 
     {:ok, %{"sessions" => sessions}}
   end
+
+  def complete(%{feature: :order_debate, input: %{verdict: verdict}}) do
+    message =
+      if verdict == "accept",
+        do: "[fake AI] Sounds good, that order works.",
+        else: "[fake AI] That would put a step before its prerequisite."
+
+    {:ok, %{"verdict" => verdict, "message" => message}}
+  end
 end

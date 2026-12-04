@@ -105,4 +105,42 @@ defmodule Pathfinder.PathsTest do
       assert Enum.all?(back.steps, &(&1.status == :done))
     end
   end
+
+  describe "reordering" do
+    setup do
+      {:ok, profile} = Profiles.create_profile(%{name: "Ada"})
+
+      {:ok, profile} =
+        Profiles.set_goal(profile, %{goal_kind: :stack, goal_target_ids: [@nextjs, @docker]})
+
+      {:ok, path} = Paths.plan(profile, "first plan")
+      %{profile: profile, path: path}
+    end
+
+    defp step(path, skill_id), do: Enum.find(path.steps, &(&1.skill_id == skill_id))
+
+    test "moving a step ahead of its prerequisite is a conflict", %{path: path} do
+      proposed = Paths.move(path, step(path, @nextjs).id, 1)
+
+      assert [{%{name: "Next.js"}, %{name: "Node.js"}}] = Paths.conflicts(proposed)
+    end
+
+    test "a finished prerequisite never conflicts", %{path: path} do
+      path = %{path | steps: Enum.map(path.steps, &%{&1 | status: :done})}
+      assert path |> Paths.move(step(path, @nextjs).id, 1) |> Paths.conflicts() == []
+    end
+
+    test "an accepted order becomes a new version and survives a no-op re-plan",
+         %{profile: profile, path: path} do
+      proposed = Paths.move(path, step(path, @docker).id, 1)
+      assert Paths.conflicts(proposed) == []
+
+      {:ok, moved} = Paths.apply_order(path, proposed, "You moved Docker to step 1")
+      assert moved.version == 2
+      assert hd(moved.steps).skill_id == @docker
+
+      assert {:ok, %{id: same}} = Paths.plan(profile, "nothing changed")
+      assert same == moved.id
+    end
+  end
 end

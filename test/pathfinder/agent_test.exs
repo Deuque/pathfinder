@@ -133,4 +133,38 @@ defmodule Pathfinder.AgentTest do
       assert hd(result.value).task =~ "Compare each idea with MySQL"
     end
   end
+
+  describe "order debate" do
+    alias Pathfinder.Agent.OrderDebate
+    alias Pathfinder.Paths.Step
+
+    @javascript 7
+
+    setup do
+      current = [
+        %Step{id: 1, skill_id: @javascript, position: 1, status: :todo, reason: :prerequisite},
+        %Step{id: 2, skill_id: @nodejs, position: 2, status: :todo, reason: :target}
+      ]
+
+      %{current: current, broken: Enum.reverse(current)}
+    end
+
+    test "uses the model's argument when it matches the rule verdict", %{current: c, broken: b} do
+      expect(Mock, :complete, fn %{feature: :order_debate} ->
+        {:ok, %{"verdict" => "reject", "message" => "Node.js runs JavaScript. Learn that first."}}
+      end)
+
+      assert %{source: :ai, value: %{verdict: :reject}} = OrderDebate.debate(c, b, @nodejs)
+    end
+
+    test "never lets the model accept a broken prerequisite", %{current: c, broken: b} do
+      expect(Mock, :complete, 2, fn _ -> {:ok, %{"verdict" => "accept", "message" => "Sure!"}} end)
+
+      result = OrderDebate.debate(c, b, @nodejs)
+
+      assert result.source == :rules
+      assert result.value.verdict == :reject
+      assert result.value.message =~ "Node.js builds on JavaScript"
+    end
+  end
 end

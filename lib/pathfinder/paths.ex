@@ -58,20 +58,50 @@ defmodule Pathfinder.Paths do
     previous = current(profile)
     new_ids = Enum.map(items, & &1.skill.id)
 
-    if previous && Enum.map(previous.steps, & &1.skill_id) == new_ids do
+    if previous && MapSet.new(previous.steps, & &1.skill_id) == MapSet.new(new_ids) do
       {:ok, previous}
     else
-      insert_version(profile, previous, items, reason)
+      insert_version(profile.id, previous, items, reason)
     end
   end
 
-  defp insert_version(profile, previous, items, reason) do
+  @doc "The path's steps with one step moved to a 1-based position. Nothing is saved."
+  @spec move(Path.t(), pos_integer(), pos_integer()) :: [Step.t()]
+  def move(%Path{steps: steps}, step_id, to) do
+    step = Enum.find(steps, &(&1.id == step_id))
+    steps |> List.delete(step) |> List.insert_at(to - 1, step)
+  end
+
+  @doc """
+  Prerequisites that would come after the step that needs them, as
+  `{step_skill, prerequisite_skill}`. A finished prerequisite never conflicts.
+  """
+  @spec conflicts([Step.t()]) :: [{SkillGraph.Skill.t(), SkillGraph.Skill.t()}]
+  def conflicts(steps) do
+    index = steps |> Enum.with_index() |> Map.new(fn {step, i} -> {step.skill_id, {i, step}} end)
+
+    for {step, i} <- Enum.with_index(steps),
+        %{parent_id: parent_id} = SkillGraph.get(step.skill_id),
+        {j, %Step{status: :todo}} <- [index[parent_id]],
+        j > i do
+      {SkillGraph.get(step.skill_id), SkillGraph.get(parent_id)}
+    end
+  end
+
+  @doc "Saves steps in a new order as a new version of the path."
+  @spec apply_order(Path.t(), [Step.t()], String.t()) :: {:ok, Path.t()} | {:error, term()}
+  def apply_order(%Path{} = path, steps, reason) do
+    items = Enum.map(steps, &%Item{skill: SkillGraph.get(&1.skill_id), reason: &1.reason})
+    insert_version(path.profile_id, path, items, reason)
+  end
+
+  defp insert_version(profile_id, previous, items, reason) do
     previous_ids = if previous, do: Enum.map(previous.steps, & &1.skill_id), else: []
     new_ids = Enum.map(items, & &1.skill.id)
-    completed = completed_at_by_skill(profile.id)
+    completed = completed_at_by_skill(profile_id)
 
     path = %Path{
-      profile_id: profile.id,
+      profile_id: profile_id,
       version: if(previous, do: previous.version + 1, else: 1),
       reason: reason,
       added_ids: new_ids -- previous_ids,

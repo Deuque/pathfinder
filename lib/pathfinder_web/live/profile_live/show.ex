@@ -4,7 +4,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
   import PathfinderWeb.PathComponents
 
   alias Pathfinder.{Gaps, Paths, Profiles, Progress, SkillGraph}
-  alias Pathfinder.Agent.{GoalInterpreter, StepCoach}
+  alias Pathfinder.Agent.{GoalInterpreter, OrderDebate, StepCoach}
   alias Pathfinder.Paths.Graph
 
   @reveal_ms 380
@@ -19,6 +19,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
      |> assign(page_title: profile.name, profile: profile, path: Paths.current(profile))
      |> assign(view: "map", selected_skill_id: nil, coaching: %{}, explanation: [])
      |> assign(interpretation: nil, interpreting: false, map_ids: MapSet.new())
+     |> assign(debate: nil, debating: false)
      |> assign(draft_targets: profile.goal_target_ids)
      |> assign(
        skill_form: to_form(%{"skill_id" => "", "level" => "3", "years" => "1"}, as: :skill)
@@ -150,6 +151,25 @@ defmodule PathfinderWeb.ProfileLive.Show do
      |> push_event("map:sync", %{batches: socket.assigns.batches})}
   end
 
+  def handle_event("reorder", %{"step_id" => step_id, "to" => to}, socket) do
+    path = socket.assigns.path
+    step = Enum.find(path.steps, &(&1.id == to_integer(step_id)))
+    to = to |> to_integer() |> max(1) |> min(length(path.steps))
+
+    if step == nil or step.position == to do
+      {:noreply, derive(socket)}
+    else
+      proposed = Paths.move(path, step.id, to)
+
+      {:noreply,
+       socket
+       |> assign(debating: true)
+       |> start_async(:debate, fn ->
+         {proposed, step.skill_id, OrderDebate.debate(path.steps, proposed, step.skill_id)}
+       end)}
+    end
+  end
+
   def handle_event("set_view", %{"view" => view}, socket) when view in ["map", "list"] do
     socket = assign(socket, view: view)
 
@@ -180,6 +200,39 @@ defmodule PathfinderWeb.ProfileLive.Show do
   def handle_async(:interpret, {:exit, _reason}, socket) do
     {:noreply,
      socket |> assign(interpreting: false) |> put_flash(:error, "Couldn't read that goal.")}
+  end
+
+  def handle_async(:debate, {:ok, {proposed, skill_id, result}}, socket) do
+    position = Enum.find_index(proposed, &(&1.skill_id == skill_id)) + 1
+
+    socket =
+      assign(socket,
+        debating: false,
+        debate: %{result: result, ask: "Move #{skill_name(skill_id)} to step #{position}?"}
+      )
+
+    case result.value.verdict do
+      :accept ->
+        reason = "You moved #{skill_name(skill_id)} to step #{position}"
+        {:ok, path} = Paths.apply_order(socket.assigns.path, proposed, reason)
+
+        {:noreply,
+         socket
+         |> assign(path: path, explanation: Progress.explain_change(path))
+         |> derive()
+         |> animate_map()}
+
+      :reject ->
+        {:noreply, derive(socket)}
+    end
+  end
+
+  def handle_async(:debate, {:exit, _reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(debating: false)
+     |> derive()
+     |> put_flash(:error, "Couldn't check that order.")}
   end
 
   def handle_async({:coach, skill_id}, {:ok, result}, socket),
@@ -407,16 +460,47 @@ defmodule PathfinderWeb.ProfileLive.Show do
               <button :if={@path == nil} id="plan-path-list" phx-click="plan" class="btn btn-primary">
                 Build my path
               </button>
-              <ol id="steps" phx-update="stream" class="space-y-2">
+              <div
+                :if={@debating || @debate}
+                id="debate"
+                class="space-y-2 rounded-xl border border-base-300 bg-base-200/50 p-3 text-sm"
+              >
+                <p :if={@debating} class="flex items-center gap-2 text-base-content/70">
+                  <span class="loading loading-dots loading-sm"></span> Checking that order…
+                </p>
+                <div :if={@debate && !@debating} class="space-y-1.5">
+                  <p class="font-medium">You: {@debate.ask}</p>
+                  <.source_badge id="debate-source" result={@debate.result} />
+                  <p class={[
+                    "rounded-lg p-2",
+                    @debate.result.value.verdict == :accept && "bg-emerald-50 text-emerald-950",
+                    @debate.result.value.verdict == :reject && "bg-rose-50 text-rose-950"
+                  ]}>
+                    {@debate.result.value.message}
+                  </p>
+                </div>
+              </div>
+              <p :if={@path} class="text-xs text-base-content/60">
+                Drag a step by its handle, or use the arrows, to propose a new order.
+              </p>
+              <ol id="steps" phx-update="stream" phx-hook="StepSorter" class="space-y-2">
                 <li
                   :for={{dom_id, step} <- @streams.steps}
                   id={dom_id}
+                  data-step-id={step.id}
                   class={[
                     "flex items-center gap-3 rounded-xl border p-3",
                     step.status == :done && "border-base-300 bg-base-200/60 text-base-content/60",
                     step.status == :todo && "border-base-300 bg-base-100"
                   ]}
                 >
+                  <span
+                    data-drag-handle
+                    class="cursor-grab text-base-content/40 hover:text-base-content"
+                    aria-hidden="true"
+                  >
+                    <.icon name="hero-bars-3" class="size-4" />
+                  </span>
                   <span class="grid size-7 shrink-0 place-items-center rounded-full bg-base-200 text-sm font-semibold">
                     <.icon :if={step.status == :done} name="hero-check" class="size-4" />
                     <span :if={step.status == :todo}>{step.position}</span>
@@ -430,6 +514,29 @@ defmodule PathfinderWeb.ProfileLive.Show do
                     {skill_name(step.skill_id)}
                   </button>
                   <.reason_badge reason={step.reason} />
+                  <span class="flex flex-col">
+                    <button
+                      id={"move-up-#{step.id}"}
+                      phx-click="reorder"
+                      phx-value-step_id={step.id}
+                      phx-value-to={step.position - 1}
+                      disabled={step.position == 1}
+                      class="text-base-content/50 hover:text-base-content disabled:opacity-20"
+                      aria-label={"Move #{skill_name(step.skill_id)} earlier"}
+                    >
+                      <.icon name="hero-chevron-up-mini" class="size-4" />
+                    </button>
+                    <button
+                      id={"move-down-#{step.id}"}
+                      phx-click="reorder"
+                      phx-value-step_id={step.id}
+                      phx-value-to={step.position + 1}
+                      class="text-base-content/50 hover:text-base-content"
+                      aria-label={"Move #{skill_name(step.skill_id)} later"}
+                    >
+                      <.icon name="hero-chevron-down-mini" class="size-4" />
+                    </button>
+                  </span>
                 </li>
               </ol>
             </div>

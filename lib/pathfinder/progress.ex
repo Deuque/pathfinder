@@ -48,6 +48,7 @@ defmodule Pathfinder.Progress do
     done_now = Enum.count(path.steps, &(&1.status == :done))
 
     [
+      (path.added_ids == [] and path.removed_ids == []) && "#{path.reason}.",
       list_line("Added", path.added_ids),
       list_line("Dropped", path.removed_ids),
       kept_finished_line(Enum.filter(path.removed_ids, &(&1 in done_before))),

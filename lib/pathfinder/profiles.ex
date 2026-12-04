@@ -67,7 +67,9 @@ defmodule Pathfinder.Profiles do
   defp preload(profile) do
     Repo.preload(
       profile,
-      [skills: from(s in ProfileSkill, order_by: s.skill_id), gap_overrides: []], force: true)
+      [skills: from(s in ProfileSkill, order_by: s.skill_id), gap_overrides: []],
+      force: true
+    )
   end
 
   defp preload_ok({:ok, profile}), do: {:ok, preload(profile)}

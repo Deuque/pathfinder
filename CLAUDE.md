@@ -13,9 +13,8 @@ Plan: Fri setup + SkillGraph · Sat Profiles, Gaps, Paths · Sun Progress, re-pl
 ## How to work with me (the human)
 
 - I'm new to Elixir. When you introduce an idiom (pattern matching in function heads, `with`, behaviours, supervisors, GenServer, Ecto changesets), add one line in your reply explaining *why* it is the idiomatic choice. Don't hide it.
-- Propose before large changes: for anything touching more than ~3 files, show a short plan first.
-- Small commits. One concern per commit. The agent commits finished, verified work (stage by explicit path, never `git add -A`), with a `Co-Authored-By` trailer. Add a `Decision: Dn` trailer only for a decision already in the worklog; new decisions are mine to make.
-- Never invent decisions in `.worklog/README.md`. Draft an entry when asked; I edit and commit it.
+- Small commits, one concern each. The agent commits finished, verified work (stage by explicit path, never `git add -A`) with a `Co-Authored-By` trailer.
+- The agent keeps `.worklog/README.md` up to date and commits it. Follow the brief: log a decision in the same commit as its first code or earlier, tag every commit that carries it out with `Decision: Dn` (in the final trailer block), keep the file under 200 lines, no personal details. Record what actually happened, including what the agent proposed and what I chose.
 
 ## Hard rules
 

@@ -37,8 +37,8 @@ The first command should list the commits for that decision. The second should s
 |---|---|
 | Stack you built in | Elixir + Phoenix LiveView |
 | Interface (API, CLI, UI, other) | Web UI (LiveView) |
-| Coding agent(s) and model(s) | Claude Code (fill in model) |
-| LLM used in the agent feature | Anthropic Claude via API (fill in model) |
+| Coding agent(s) and model(s) | Claude Code (Claude Opus 5.5) |
+| LLM used in the agent feature | Anthropic Claude via the Messages API (`claude-opus-5-5`) |
 | Extensions built, if any | |
 
 ## Decisions
@@ -52,7 +52,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** Elixir + Phoenix LiveView.
 - **Why:** LiveView gives me server-rendered, real-time UI in one language, so the learning path can stream onto the screen as it's built. OTP supervision and tasks with timeouts make "what happens when the LLM call fails" a first-class part of the design rather than an afterthought. Trade-off: a completely new paradigm (functional, immutable, processes) under time pressure; Rust's compile-time safety would have been the other kind of learning.
 - **Agent's role:** I used an assistant to compare the two against the judging criteria; I made the call.
-- **Commits:**
+- **Commits:** `92e74eb`
 - **Looking back:**
 
 ### D2. SQLite and a skill graph loaded into memory
@@ -64,7 +64,43 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** SQLite via `ecto_sqlite3`; skill graph in `:persistent_term`.
 - **Why:** zero-setup local run. The graph is read-only and tiny, so querying it from memory with pure functions keeps gap analysis fast and easy to test. Trade-off: SQLite isn't what I'd deploy for many concurrent users.
 - **Agent's role:**
+- **Commits:** `92e74eb`, `96bcfef`
+- **Looking back:**
+
+### D3. Constrain the agent's output to the skill graph, and fail over to rules
+
+- **When:** day 1
+- **Area:** agent setup
+- **Context:** judges test the agent feature hardest, including when the LLM call fails. The LLM must never put a skill on a path that isn't in the graph.
+- **Options considered:** free-form JSON validated after the fact; tool calls; structured outputs (`output_config.format`) whose JSON schema lists the 100 skill ids as an `enum`.
+- **Choice:** structured outputs with the id `enum`, validated again against the graph (unknown ids dropped). Each call runs in `Task.Supervisor.async_nolink` with a timeout, gets one retry on invalid output, then a deterministic rule-based fallback with a visible notice. A circuit breaker GenServer skips the LLM for 60 s after 3 failures in a row. `LLM_MODE=live|fake|fail|slow` forces each path for the demo.
+- **Why:** the schema makes invented skills impossible on the happy path; the second check keeps the guarantee if the schema is ever loosened. Trade-off: a new schema costs a one-time compile latency on the first call.
+- **Agent's role:** the agent proposed the id `enum` and the circuit breaker while reviewing my design; I accepted both.
 - **Commits:**
+- **Looking back:**
+
+### D4. Cytoscape.js for the animated skill map
+
+- **When:** day 1
+- **Area:** interface
+- **Context:** the path is shown as an animated "detective board" graph that LiveView feeds node by node.
+- **Options considered:** Cytoscape.js; vis-network; D3-force.
+- **Choice:** Cytoscape.js inside a LiveView JS hook.
+- **Why:** built-in animated pan/zoom/fit and a tree layout, driven from a hook with a few calls. vis-network's physics is harder to steer for camera moves; D3 needs much more hand-written code. Trade-off: less visual freedom than D3.
+- **Agent's role:** the agent compared the three for a LiveView hook and recommended Cytoscape.js; I approved.
+- **Commits:**
+- **Looking back:**
+
+### D5. Order the path by prerequisite chains, starting from familiar ground
+
+- **When:** day 1
+- **Area:** domain
+- **Context:** the skill graph is a shallow forest (max depth 3), so many orders are valid. The order should feel deliberate, not arbitrary.
+- **Options considered:** plain topological sort (parents first, otherwise by id/name); sort by each skill's full prerequisite chain, chains under a root the user already knows first.
+- **Choice:** sort by the chain, familiar roots first.
+- **Why:** parents always precede children, each chain stays together (JavaScript → Node.js → Next.js), and the path opens with what builds on existing knowledge. Pure function, easy to test. Trade-off: no interleaving of chains for variety.
+- **Agent's role:** the agent proposed and implemented it with the Paths context; I approved it when the agent listed it as a decision.
+- **Commits:** `3be72a8` (implemented before this entry was logged, so it has no trailer)
 - **Looking back:**
 
 ## Anything else

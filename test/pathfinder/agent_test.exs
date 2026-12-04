@@ -167,4 +167,34 @@ defmodule Pathfinder.AgentTest do
       assert result.value.message =~ "Node.js builds on JavaScript"
     end
   end
+
+  describe "transfer advisor" do
+    alias Pathfinder.Agent.TransferAdvisor
+
+    @mysql 5
+
+    test "lists what carries over and what is new" do
+      expect(Mock, :complete, fn %{feature: :transfer_advice} ->
+        {:ok,
+         %{
+           "summary" => "Most of your SQL transfers.",
+           "carries_over" => ["joins", "indexes"],
+           "new_here" => ["JSONB", "MVCC"]
+         }}
+      end)
+
+      result = TransferAdvisor.advise(@postgresql, [Pathfinder.SkillGraph.get(@mysql)])
+
+      assert %{source: :ai, value: %{carries_over: ["joins", "indexes"]}} = result
+    end
+
+    test "falls back to naming the related skill" do
+      expect(Mock, :complete, fn _ -> {:error, :no_api_key} end)
+
+      result = TransferAdvisor.advise(@postgresql, [Pathfinder.SkillGraph.get(@mysql)])
+
+      assert result.source == :rules
+      assert result.value.summary =~ "You know MySQL"
+    end
+  end
 end

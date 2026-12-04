@@ -4,7 +4,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
   import PathfinderWeb.PathComponents
 
   alias Pathfinder.{Gaps, Paths, Profiles, Progress, SkillGraph}
-  alias Pathfinder.Agent.{GoalInterpreter, OrderDebate, StepCoach}
+  alias Pathfinder.Agent.{GoalInterpreter, OrderDebate, StepCoach, TransferAdvisor}
   alias Pathfinder.Paths.Graph
 
   @reveal_ms 380
@@ -17,7 +17,13 @@ defmodule PathfinderWeb.ProfileLive.Show do
     {:ok,
      socket
      |> assign(page_title: profile.name, profile: profile, path: Paths.current(profile))
-     |> assign(view: "map", selected_skill_id: nil, coaching: %{}, explanation: [])
+     |> assign(
+       view: "map",
+       selected_skill_id: nil,
+       coaching: %{},
+       transfers: %{},
+       explanation: []
+     )
      |> assign(interpretation: nil, interpreting: false, map_ids: MapSet.new())
      |> assign(debate: nil, debating: false, today: Date.utc_today())
      |> assign(draft_targets: profile.goal_target_ids)
@@ -128,7 +134,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
   def handle_event("select_step", %{"skill_id" => skill_id}, socket) do
     skill_id = to_integer(skill_id)
-    socket = assign(socket, selected_skill_id: skill_id)
+    socket = socket |> assign(selected_skill_id: skill_id) |> maybe_advise(skill_id)
 
     %{profile: profile, levels: levels, coaching: coaching} = socket.assigns
 
@@ -274,6 +280,11 @@ defmodule PathfinderWeb.ProfileLive.Show do
      |> derive()}
   end
 
+  def handle_async({:transfer, skill_id}, {:ok, result}, socket),
+    do: {:noreply, update(socket, :transfers, &Map.put(&1, skill_id, result))}
+
+  def handle_async({:transfer, _skill_id}, {:exit, _reason}, socket), do: {:noreply, socket}
+
   def handle_async({:coach, _skill_id}, {:exit, _reason}, socket),
     do: {:noreply, put_flash(socket, :error, "Couldn't prepare that step.")}
 
@@ -289,6 +300,19 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
   def handle_info(:reveal_done, socket),
     do: {:noreply, push_event(socket, "map:sync", %{batches: socket.assigns.batches})}
+
+  defp maybe_advise(socket, skill_id) do
+    case {socket.assigns.transfers[skill_id],
+          Graph.known_siblings(skill_id, socket.assigns.levels)} do
+      {nil, [_ | _] = related} ->
+        start_async(socket, {:transfer, skill_id}, fn ->
+          TransferAdvisor.advise(skill_id, related)
+        end)
+
+      _cached_or_unrelated ->
+        socket
+    end
+  end
 
   defp finish_step(socket, step_id) do
     {:ok, path} = Progress.complete_step(socket.assigns.path, step_id)
@@ -606,6 +630,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
               skill_id={@selected_skill_id}
               step={step_for(@path, @selected_skill_id)}
               coaching={@coaching[@selected_skill_id]}
+              advice={@transfers[@selected_skill_id]}
               levels={@levels}
               class={
                 if @view == "map",
@@ -953,6 +978,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
   attr :skill_id, :integer, required: true
   attr :step, :map, required: true
   attr :coaching, :map, required: true
+  attr :advice, :map, required: true
   attr :levels, :map, required: true
   attr :class, :string, required: true
 
@@ -990,13 +1016,34 @@ defmodule PathfinderWeb.ProfileLive.Show do
         </span>
       </div>
 
-      <p
+      <div
         :if={@transfers != []}
         id="transfer-hint"
-        class="mb-3 rounded-lg bg-blue-50 p-2 text-sm text-blue-950"
+        class="mb-3 space-y-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-950"
       >
-        You know {Enum.map_join(@transfers, " and ", & &1.name)}, a close relative. Expect this step to go faster.
-      </p>
+        <p class="font-semibold">
+          Builds on {Enum.map_join(@transfers, " and ", & &1.name)}
+        </p>
+        <p :if={@advice == nil} class="flex items-center gap-2 text-blue-900/70">
+          <span class="loading loading-dots loading-xs"></span> Working out what carries over…
+        </p>
+        <div :if={@advice} class="space-y-2">
+          <.source_badge id="advice-source" result={@advice} />
+          <p>{@advice.value.summary}</p>
+          <div :if={@advice.value.carries_over != []}>
+            <p class="text-xs font-semibold uppercase tracking-wide text-blue-900/70">
+              Skim, you know this
+            </p>
+            <p>{Enum.join(@advice.value.carries_over, " · ")}</p>
+          </div>
+          <div :if={@advice.value.new_here != []}>
+            <p class="text-xs font-semibold uppercase tracking-wide text-blue-900/70">
+              Focus, this is new
+            </p>
+            <p>{Enum.join(@advice.value.new_here, " · ")}</p>
+          </div>
+        </div>
+      </div>
 
       <div :if={@coaching == nil} class="flex items-center gap-2 text-sm text-base-content/70">
         <span class="loading loading-dots loading-sm"></span> Planning your sessions…

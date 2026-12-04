@@ -42,4 +42,13 @@ defmodule Pathfinder.LLM.Fake do
 
     {:ok, %{"verdict" => verdict, "message" => message}}
   end
+
+  def complete(%{feature: :transfer_advice, input: %{skill: skill, known: known}}) do
+    {:ok,
+     %{
+       "summary" => "[fake AI] #{hd(known).name} gives you a head start on #{skill.name}.",
+       "carries_over" => ["core concepts"],
+       "new_here" => ["#{skill.name}-specific tooling"]
+     }}
+  end
 end

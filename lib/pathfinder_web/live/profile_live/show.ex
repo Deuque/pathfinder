@@ -19,13 +19,24 @@ defmodule PathfinderWeb.ProfileLive.Show do
      |> assign(page_title: profile.name, profile: profile, path: Paths.current(profile))
      |> assign(view: "map", selected_skill_id: nil, coaching: %{}, explanation: [])
      |> assign(interpretation: nil, interpreting: false, map_ids: MapSet.new())
-     |> assign(debate: nil, debating: false)
+     |> assign(debate: nil, debating: false, today: Date.utc_today())
      |> assign(draft_targets: profile.goal_target_ids)
      |> assign(
        skill_form: to_form(%{"skill_id" => "", "level" => "3", "years" => "1"}, as: :skill)
      )
      |> assign_goal_form(profile.goal_text || "", profile.goal_kind || :role)
      |> derive()}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    today =
+      case Date.from_iso8601(params["today"] || "") do
+        {:ok, date} -> date
+        {:error, _} -> Date.utc_today()
+      end
+
+    {:noreply, socket |> assign(today: today) |> derive()}
   end
 
   @impl true
@@ -119,36 +130,54 @@ defmodule PathfinderWeb.ProfileLive.Show do
     skill_id = to_integer(skill_id)
     socket = assign(socket, selected_skill_id: skill_id)
 
-    if Map.has_key?(socket.assigns.coaching, skill_id) do
-      {:noreply, socket}
-    else
-      %{profile: profile, levels: levels} = socket.assigns
-      known = for {id, level} <- levels, level >= Gaps.known_level(), do: id
+    %{profile: profile, levels: levels, coaching: coaching} = socket.assigns
 
-      {:noreply,
-       start_async(socket, {:coach, skill_id}, fn ->
-         StepCoach.coach(skill_id, known, profile.goal_text)
-       end)}
+    case {coaching[skill_id], Progress.list_sessions(profile.id, skill_id)} do
+      {%{}, _stored} ->
+        {:noreply, socket}
+
+      {nil, [first | _] = stored} ->
+        coached = %{source: first.source, notice: nil, sessions: stored}
+        {:noreply, update(socket, :coaching, &Map.put(&1, skill_id, coached))}
+
+      {nil, []} ->
+        known = for {id, level} <- levels, level >= Gaps.known_level(), do: id
+
+        {:noreply,
+         start_async(socket, {:coach, skill_id}, fn ->
+           StepCoach.coach(skill_id, known, profile.goal_text)
+         end)}
     end
   end
 
   def handle_event("close_step", _params, socket),
     do: {:noreply, assign(socket, selected_skill_id: nil)}
 
-  def handle_event("complete_step", %{"step-id" => step_id}, socket) do
-    {:ok, path} = Progress.complete_step(socket.assigns.path, String.to_integer(step_id))
-    socket = socket |> assign(path: path) |> derive()
+  def handle_event("complete_step", %{"step-id" => step_id}, socket),
+    do: {:noreply, finish_step(socket, String.to_integer(step_id))}
 
-    note =
-      case socket.assigns.summary.next do
-        nil -> "Path complete. Every step for this goal is done."
-        next -> "Step done. Next up: #{skill_name(next.skill_id)}."
-      end
+  def handle_event("complete_session", %{"session-id" => id, "skill-id" => skill_id}, socket) do
+    %{profile: profile, path: path, today: today} = socket.assigns
+    skill_id = String.to_integer(skill_id)
+    Progress.complete_session(profile.id, String.to_integer(id), moment(today))
+    sessions = Progress.list_sessions(profile.id, skill_id)
 
-    {:noreply,
-     socket
-     |> put_flash(:info, note)
-     |> push_event("map:sync", %{batches: socket.assigns.batches})}
+    socket =
+      socket
+      |> update(:coaching, fn coaching ->
+        Map.update(coaching, skill_id, nil, &%{&1 | sessions: sessions})
+      end)
+      |> derive()
+
+    case step_for(path, skill_id) do
+      %{status: :todo, id: step_id} ->
+        if Enum.all?(sessions, & &1.completed_at),
+          do: {:noreply, finish_step(socket, step_id)},
+          else: {:noreply, put_flash(socket, :info, "Session done. See you tomorrow.")}
+
+      _done_or_off_path ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("reorder", %{"step_id" => step_id, "to" => to}, socket) do
@@ -235,8 +264,15 @@ defmodule PathfinderWeb.ProfileLive.Show do
      |> put_flash(:error, "Couldn't check that order.")}
   end
 
-  def handle_async({:coach, skill_id}, {:ok, result}, socket),
-    do: {:noreply, update(socket, :coaching, &Map.put(&1, skill_id, result))}
+  def handle_async({:coach, skill_id}, {:ok, result}, socket) do
+    sessions = Progress.save_sessions(socket.assigns.profile.id, skill_id, result)
+    coached = %{source: result.source, notice: result.notice, sessions: sessions}
+
+    {:noreply,
+     socket
+     |> update(:coaching, &Map.put(&1, skill_id, coached))
+     |> derive()}
+  end
 
   def handle_async({:coach, _skill_id}, {:exit, _reason}, socket),
     do: {:noreply, put_flash(socket, :error, "Couldn't prepare that step.")}
@@ -253,6 +289,27 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
   def handle_info(:reveal_done, socket),
     do: {:noreply, push_event(socket, "map:sync", %{batches: socket.assigns.batches})}
+
+  defp finish_step(socket, step_id) do
+    {:ok, path} = Progress.complete_step(socket.assigns.path, step_id)
+    socket = socket |> assign(path: path) |> derive()
+
+    note =
+      case socket.assigns.summary.next do
+        nil -> "Path complete. Every step for this goal is done."
+        next -> "Step done. Next up: #{skill_name(next.skill_id)}."
+      end
+
+    socket
+    |> put_flash(:info, note)
+    |> push_event("map:sync", %{batches: socket.assigns.batches})
+  end
+
+  defp moment(today) do
+    if today == Date.utc_today(),
+      do: DateTime.utc_now(:second),
+      else: DateTime.new!(today, ~T[12:00:00])
+  end
 
   defp override(socket, skill_id, action) do
     {:ok, profile} =
@@ -308,6 +365,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
     socket
     |> assign(levels: levels, analysis: Gaps.analyze(profile))
     |> assign(summary: path && Progress.summary(path))
+    |> assign(schedule: path && Progress.schedule(path, socket.assigns.today))
     |> assign(batches: if(path, do: Graph.build(levels, path), else: []))
     |> stream(:steps, if(path, do: path.steps, else: []), reset: true)
   end
@@ -383,6 +441,8 @@ defmodule PathfinderWeb.ProfileLive.Show do
         </div>
 
         <div class="space-y-6">
+          <.today_card :if={@path} schedule={@schedule} summary={@summary} today={@today} />
+
           <div
             :if={@explanation != []}
             id="what-changed"
@@ -579,6 +639,92 @@ defmodule PathfinderWeb.ProfileLive.Show do
         </div>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :schedule, :map, required: true
+  attr :summary, :map, required: true
+  attr :today, Date, required: true
+
+  defp today_card(assigns) do
+    assigns = assign(assigns, next: List.first(assigns.schedule.upcoming))
+
+    ~H"""
+    <section id="today" class="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm">
+      <div class="mb-3 flex items-center justify-between">
+        <h2 class="font-semibold">Today · {Calendar.strftime(@today, "%a %d %b")}</h2>
+        <span :if={@schedule.missed_days > 0} class="badge badge-warning">
+          {@schedule.missed_days} missed {if @schedule.missed_days == 1, do: "day", else: "days"}
+        </span>
+      </div>
+
+      <p
+        :if={@schedule.recap}
+        id="recap"
+        class="mb-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950"
+      >
+        {@schedule.recap}
+      </p>
+
+      <div :if={@next} id="next-session" class="space-y-2">
+        <p class="text-xs uppercase tracking-wide text-base-content/60">
+          {if @next.date == @today, do: "Today", else: Calendar.strftime(@next.date, "%A")} · {skill_name(
+            @next.session.skill_id
+          )} · {@next.session.minutes} min
+        </p>
+        <p class="font-semibold">{@next.session.title}</p>
+        <p class="text-sm">{@next.session.task}</p>
+        <div class="flex gap-2 pt-1">
+          <button
+            id="open-today-step"
+            phx-click="select_step"
+            phx-value-skill_id={@next.session.skill_id}
+            class="btn btn-sm btn-outline"
+          >
+            Open step
+          </button>
+          <button
+            id="complete-today"
+            phx-click="complete_session"
+            phx-value-session-id={@next.session.id}
+            phx-value-skill-id={@next.session.skill_id}
+            class="btn btn-sm btn-success"
+          >
+            Done
+          </button>
+        </div>
+        <ul
+          :if={length(@schedule.upcoming) > 1}
+          class="mt-3 space-y-1 border-t border-base-300 pt-3 text-sm"
+        >
+          <li
+            :for={%{date: date, session: session} <- Enum.slice(@schedule.upcoming, 1, 4)}
+            class="flex justify-between text-base-content/70"
+          >
+            <span>{Calendar.strftime(date, "%a %d")} · {session.title}</span>
+            <span>{skill_name(session.skill_id)}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div :if={@next == nil && @summary.next} class="flex items-center justify-between gap-3">
+        <p class="text-sm text-base-content/70">
+          Next step: <span class="font-semibold">{skill_name(@summary.next.skill_id)}</span>. Plan its 20-minute sessions to get today's task.
+        </p>
+        <button
+          id="plan-sessions"
+          phx-click="select_step"
+          phx-value-skill_id={@summary.next.skill_id}
+          class="btn btn-sm btn-primary"
+        >
+          Plan sessions
+        </button>
+      </div>
+
+      <p :if={@next == nil && @summary.next == nil} class="text-sm text-success">
+        Every step is done. Time to set a new goal.
+      </p>
+    </section>
     """
   end
 
@@ -860,12 +1006,34 @@ defmodule PathfinderWeb.ProfileLive.Show do
         <.source_badge id="coaching-source" result={@coaching} />
         <ol id="sessions" class="space-y-2">
           <li
-            :for={{session, index} <- Enum.with_index(@coaching.value, 1)}
-            class="rounded-lg bg-base-200/60 p-3"
+            :for={session <- @coaching.sessions}
+            id={"session-#{session.id}"}
+            class={[
+              "rounded-lg p-3",
+              session.completed_at && "bg-emerald-50/70 text-base-content/60",
+              !session.completed_at && "bg-base-200/60"
+            ]}
           >
-            <p class="flex justify-between text-sm font-semibold">
-              <span>{index}. {session.title}</span>
-              <span class="text-base-content/60">{session.minutes} min</span>
+            <p class="flex items-center justify-between gap-2 text-sm font-semibold">
+              <span>{session.position}. {session.title}</span>
+              <span class="flex items-center gap-2">
+                <span class="text-base-content/60">{session.minutes} min</span>
+                <button
+                  :if={!session.completed_at}
+                  id={"complete-session-#{session.id}"}
+                  phx-click="complete_session"
+                  phx-value-session-id={session.id}
+                  phx-value-skill-id={session.skill_id}
+                  class="btn btn-xs btn-outline btn-success"
+                >
+                  Done
+                </button>
+                <.icon
+                  :if={session.completed_at}
+                  name="hero-check-circle-solid"
+                  class="size-5 text-success"
+                />
+              </span>
             </p>
             <p class="mt-1 text-sm">{session.task}</p>
             <p class="mt-1 text-sm italic text-base-content/70">Check: {session.self_check}</p>

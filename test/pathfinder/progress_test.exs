@@ -63,4 +63,43 @@ defmodule Pathfinder.ProgressTest do
              "Next up: Docker."
            ]
   end
+
+  describe "sessions" do
+    alias Pathfinder.Agent.Result
+
+    defp coached(titles, source \\ :ai) do
+      %Result{
+        source: source,
+        value: for(t <- titles, do: %{title: t, minutes: 20, task: "Do #{t}", self_check: "?"})
+      }
+    end
+
+    test "are stored once per step, so a second coaching run does not duplicate them",
+         %{profile: profile} do
+      Progress.save_sessions(profile.id, @nodejs, coached(["Event loop", "Modules"]))
+      stored = Progress.save_sessions(profile.id, @nodejs, coached(["Other"], :rules))
+
+      assert Enum.map(stored, &{&1.title, &1.source}) == [
+               {"Event loop", :ai},
+               {"Modules", :ai}
+             ]
+    end
+
+    test "the schedule follows path order and skips finished sessions",
+         %{profile: profile, path: path} do
+      Progress.save_sessions(profile.id, @nextjs, coached(["Routing"]))
+
+      [first | _] =
+        Progress.save_sessions(profile.id, @nodejs, coached(["Event loop", "Modules"]))
+
+      Progress.complete_session(profile.id, first.id, ~U[2026-12-09 18:00:00Z])
+
+      schedule = Progress.schedule(path, ~D[2026-12-10])
+
+      assert Enum.map(schedule.upcoming, &{&1.date, &1.session.title}) == [
+               {~D[2026-12-10], "Modules"},
+               {~D[2026-12-11], "Routing"}
+             ]
+    end
+  end
 end

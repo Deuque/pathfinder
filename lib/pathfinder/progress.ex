@@ -3,8 +3,11 @@ defmodule Pathfinder.Progress do
   Completing steps, finding the next one, and explaining what a re-plan changed.
   """
 
-  alias Pathfinder.{Paths, Repo, SkillGraph}
+  import Ecto.Query
+
+  alias Pathfinder.{Agent, Paths, Repo, SkillGraph}
   alias Pathfinder.Paths.{Path, Step}
+  alias Pathfinder.Progress.{Schedule, StudySession}
 
   @spec complete_step(Path.t(), pos_integer()) :: {:ok, Path.t()} | {:error, :not_found}
   def complete_step(%Path{} = path, step_id) do
@@ -34,6 +37,66 @@ defmodule Pathfinder.Progress do
         }
   def summary(%Path{steps: steps} = path) do
     %{done: Enum.count(steps, &(&1.status == :done)), total: length(steps), next: next_step(path)}
+  end
+
+  @spec list_sessions(pos_integer(), pos_integer()) :: [StudySession.t()]
+  def list_sessions(profile_id, skill_id) do
+    Repo.all(
+      from s in StudySession,
+        where: s.profile_id == ^profile_id and s.skill_id == ^skill_id,
+        order_by: s.position
+    )
+  end
+
+  @doc "Stores a step's coached sessions once; later calls keep the first set."
+  @spec save_sessions(pos_integer(), pos_integer(), Agent.Result.t()) :: [StudySession.t()]
+  def save_sessions(profile_id, skill_id, %Agent.Result{value: sessions, source: source}) do
+    now = DateTime.utc_now(:second)
+
+    rows =
+      for {session, position} <- Enum.with_index(sessions, 1) do
+        session
+        |> Map.take([:title, :minutes, :task, :self_check])
+        |> Map.merge(%{
+          profile_id: profile_id,
+          skill_id: skill_id,
+          position: position,
+          source: source,
+          inserted_at: now,
+          updated_at: now
+        })
+      end
+
+    Repo.insert_all(StudySession, rows,
+      on_conflict: :nothing,
+      conflict_target: [:profile_id, :skill_id, :position]
+    )
+
+    list_sessions(profile_id, skill_id)
+  end
+
+  @spec complete_session(pos_integer(), pos_integer(), DateTime.t()) :: :ok
+  def complete_session(profile_id, session_id, now) do
+    Repo.update_all(
+      from(s in StudySession,
+        where: s.id == ^session_id and s.profile_id == ^profile_id and is_nil(s.completed_at)
+      ),
+      set: [completed_at: DateTime.truncate(now, :second)]
+    )
+
+    :ok
+  end
+
+  @doc "The day-by-day plan for the sessions of every step on the path."
+  @spec schedule(Path.t(), Date.t()) :: Schedule.t()
+  def schedule(%Path{profile_id: profile_id, steps: steps}, today) do
+    positions = Map.new(steps, &{&1.skill_id, &1.position})
+    skill_ids = Map.keys(positions)
+
+    from(s in StudySession, where: s.profile_id == ^profile_id and s.skill_id in ^skill_ids)
+    |> Repo.all()
+    |> Enum.sort_by(&{positions[&1.skill_id], &1.position})
+    |> Schedule.build(today)
   end
 
   @doc "Plain-language lines describing how this version differs from the one before."

@@ -103,5 +103,17 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `3be72a8` (implemented before this entry was logged, so it has no trailer)
 - **Looking back:**
 
+### D6. Missed days slide the plan forward instead of piling up
+
+- **When:** day 1
+- **Area:** domain
+- **Context:** steps are split into ~20-minute sessions, one per day. If the user misses days, the path must adapt, not break or nag.
+- **Options considered:** fixed due dates with an "overdue" backlog; recompute the schedule from today on every visit, with a recap after a gap and a shorter session after a long one.
+- **Choice:** recompute from today. Sessions are saved per profile and skill (so they survive re-plans like finished steps do); a pure `Schedule.build/2` assigns dates, adds a recap after any missed day and caps the next session at 15 minutes after 3 or more.
+- **Why:** a backlog punishes the user for a break, which is when they're most likely to quit. Pure function, so every rule is a one-line test. `?today=YYYY-MM-DD` simulates time for the demo. Trade-off: no hard deadlines.
+- **Agent's role:** missed days were in my original design; the agent proposed the slide-forward rule and the recap/shorter-session details and implemented them.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

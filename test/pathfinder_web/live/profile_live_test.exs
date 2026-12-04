@@ -66,11 +66,15 @@ defmodule PathfinderWeb.ProfileLiveTest do
     assert has_element?(view, "#what-changed", "Your first path has 2 steps.")
 
     expect(Mock, :complete, fn %{feature: :coach_step} -> {:error, :no_api_key} end)
-    view |> element("button[phx-value-skill_id='#{@nodejs}']") |> render_click()
+    view |> element("#plan-sessions") |> render_click()
     render_async(view)
 
     assert has_element?(view, "#coaching-source", "AI is off (no API key set), using rules.")
     assert has_element?(view, "#sessions li")
+    assert has_element?(view, "#next-session", "What Node.js is for")
+
+    view |> element("#complete-today") |> render_click()
+    assert has_element?(view, "#next-session", "First hands-on with Node.js")
 
     view |> element("#complete-step") |> render_click()
     assert has_element?(view, "#progress-summary", "1 of 2 steps done")
@@ -87,5 +91,27 @@ defmodule PathfinderWeb.ProfileLiveTest do
     assert has_element?(view, "#what-changed", "finished work on Node.js stays in your history")
     assert has_element?(view, "#what-changed", "Added: Docker.")
     assert has_element?(view, "#progress-summary", "v2")
+  end
+
+  test "after missed days the plan slides forward with a recap", %{conn: conn} do
+    {:ok, profile} = Profiles.create_profile(%{name: "Ada"})
+    {:ok, profile} = Profiles.set_goal(profile, %{goal_kind: :stack, goal_target_ids: [@nodejs]})
+    {:ok, path} = Pathfinder.Paths.plan(profile, "first plan")
+
+    result = %Pathfinder.Agent.Result{
+      source: :rules,
+      value: Pathfinder.Agent.StepCoach.rules(Pathfinder.SkillGraph.get(@javascript), [])
+    }
+
+    [first | _] = Pathfinder.Progress.save_sessions(profile.id, @javascript, result)
+    Pathfinder.Progress.complete_session(profile.id, first.id, ~U[2026-12-01 18:00:00Z])
+
+    assert path.steps |> hd() |> Map.fetch!(:skill_id) == @javascript
+
+    {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}?today=2026-12-05")
+
+    assert has_element?(view, "#today", "3 missed days")
+    assert has_element?(view, "#recap", "shorter to ease you back in")
+    assert has_element?(view, "#next-session", "15 min")
   end
 end

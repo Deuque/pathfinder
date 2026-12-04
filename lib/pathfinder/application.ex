@@ -7,6 +7,8 @@ defmodule Pathfinder.Application do
 
   @impl true
   def start(_type, _args) do
+    Pathfinder.SkillGraph.load!()
+
     children = [
       PathfinderWeb.Telemetry,
       Pathfinder.Repo,

@@ -4,7 +4,8 @@ defmodule Pathfinder.Gaps do
 
   Required skills are the goal targets and manually added skills, plus all of
   their prerequisites. A skill at `known_level/0` or above is known. A manual
-  add wins over a known level; a manual remove wins over everything.
+  add wins over a known level; a manual remove wins over everything. A removed
+  skill no longer pulls in its own prerequisites, so none are left orphaned.
   """
 
   alias Pathfinder.Profiles.Profile
@@ -50,12 +51,15 @@ defmodule Pathfinder.Gaps do
   @spec analyze(levels(), [pos_integer()], overrides()) :: Analysis.t()
   def analyze(levels, target_ids, overrides) do
     added = for {id, :add} <- overrides, do: id
+    kept = Enum.reject(target_ids ++ added, &(overrides[&1] == :remove))
+    needed = MapSet.new(kept ++ Enum.flat_map(kept, &ancestor_ids/1))
 
     items =
       %{}
       |> put_reasons(target_ids, :target)
       |> put_reasons(added, :added)
       |> put_reasons(Enum.flat_map(target_ids ++ added, &ancestor_ids/1), :prerequisite)
+      |> Enum.filter(fn {id, _} -> id in needed or overrides[id] == :remove end)
       |> Enum.flat_map(fn {id, reason} ->
         case SkillGraph.get(id) do
           nil -> []

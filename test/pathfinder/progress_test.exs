@@ -64,6 +64,13 @@ defmodule Pathfinder.ProgressTest do
            ]
   end
 
+  test "removing a skill also drops the prerequisites only it needed", %{profile: profile} do
+    {:ok, profile} = Profiles.put_override(profile, @nextjs, :remove)
+    {:ok, new_path} = Paths.plan(profile, "skill removed")
+
+    assert "Dropped: Node.js, Next.js." in Progress.explain_change(new_path)
+  end
+
   describe "sessions" do
     alias Pathfinder.Agent.Result
 

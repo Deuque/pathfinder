@@ -10,6 +10,8 @@ defmodule Pathfinder.GapsTest do
   @spring_boot 80
   @devops 177
   @kubernetes 88
+  @api 221
+  @rest_api 377
 
   defp ids(items), do: items |> Enum.map(& &1.skill.id) |> Enum.sort()
   defp reasons(items), do: Map.new(items, &{&1.skill.id, &1.reason})
@@ -49,8 +51,26 @@ defmodule Pathfinder.GapsTest do
   test "a manual remove wins over everything, even a target" do
     gaps = Gaps.analyze(%{}, [@nextjs], %{@nodejs => :remove, @nextjs => :remove})
 
-    assert ids(gaps.missing) == [@javascript]
+    assert gaps.missing == []
     assert ids(gaps.removed) == [@nodejs, @nextjs]
+  end
+
+  test "removing a target drops the prerequisites only it needed" do
+    gaps = Gaps.analyze(%{}, [@rest_api, @spring_boot], %{@rest_api => :remove})
+
+    assert reasons(gaps.missing) == %{@java => :prerequisite, @spring_boot => :target}
+    refute @api in ids(gaps.missing)
+    assert ids(gaps.removed) == [@rest_api]
+  end
+
+  test "a prerequisite shared with a kept target stays" do
+    gaps = Gaps.analyze(%{}, [@nextjs, @nodejs], %{@nextjs => :remove})
+    assert reasons(gaps.missing) == %{@javascript => :prerequisite, @nodejs => :target}
+  end
+
+  test "a remove for a skill the goal no longer involves isn't listed" do
+    gaps = Gaps.analyze(%{}, [@java], %{@kubernetes => :remove})
+    assert gaps.removed == []
   end
 
   test "ids that are not in the graph are ignored" do

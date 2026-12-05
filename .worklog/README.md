@@ -175,6 +175,18 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `e1fb8d2`, `d3c5ec9`
 - **Looking back:**
 
+### D12. A removed skill no longer pulls in its prerequisites
+
+- **When:** day 2
+- **Area:** gap analysis
+- **Context:** an outside review of the demo: Alex removes REST API, yet API stays as step 2 though nothing needs it any more. A test locked this in.
+- **Options considered:** the reference patch (prerequisites only from kept skills, and every removed skill always listed); the same, but listing a removed skill only while the goal still involves it.
+- **Choice:** the second. Prerequisites come only from targets and added skills that aren't removed; one a kept target still needs stays; a removed skill stays listed so it can be restored.
+- **Why:** removals are saved across goal changes, so the patch would have kept stale removals on screen forever. A re-plan now reports the orphan as dropped too.
+- **Agent's role:** reviewed the patch, kept its tests, changed the removed-list rule, added tests for the stale removal and the "What changed" note.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
 - **Testing as a newcomer shaped the second half.** Each round of "use it without reading anything" found a real problem: no suggestions without a key, a scattered map, sessions left on "Today" after a step was learned, banners that never went away.

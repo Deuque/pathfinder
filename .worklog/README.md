@@ -38,8 +38,8 @@ The first command should list the commits for that decision. The second should s
 | Stack you built in | Elixir + Phoenix LiveView |
 | Interface (API, CLI, UI, other) | Web UI (LiveView) |
 | Coding agent(s) and model(s) | Claude Code (Claude Opus 5.5) |
-| LLM used in the agent feature | Anthropic Claude via the Messages API (`claude-opus-5-5`) |
-| Extensions built, if any | |
+| LLM used in the agent feature | Claude (`claude-opus-5-5`) by default; Gemini `gemini-flash-lite-latest` (free tier) in development and the demo; a local Ollama model as an option (D8) |
+| Extensions built, if any | Skill import from GitHub or CV (D10), route map (D9), missed-day scheduling (D6), drag-to-reorder with order debate, transfer advice, three model providers (D8), scripted demo video (D11) |
 
 ## Decisions
 

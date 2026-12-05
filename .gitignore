@@ -43,3 +43,5 @@ npm-debug.log
 # Demo recorder
 /demo/node_modules/
 /demo/out/
+/demo/.venv/
+/demo/models/

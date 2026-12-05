@@ -76,7 +76,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** structured outputs with the id `enum`, validated again against the graph (unknown ids dropped). Each call runs in `Task.Supervisor.async_nolink` with a timeout, gets one retry on invalid output, then a deterministic rule-based fallback with a visible notice. A circuit breaker GenServer skips the LLM for 60 s after 3 failures in a row. `LLM_MODE=live|fake|fail|slow` forces each path for the demo.
 - **Why:** the schema makes invented skills impossible on the happy path; the second check keeps the guarantee if the schema is ever loosened. Trade-off: a new schema costs a one-time compile latency on the first call.
 - **Agent's role:** the agent proposed the id `enum` and the circuit breaker while reviewing my design; I accepted both.
-- **Commits:**
+- **Commits:** `5e6739d`, `22419fc`, `0f74729`, `a865f72`
 - **Looking back:**
 
 ### D4. Cytoscape.js for the animated skill map
@@ -88,7 +88,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** Cytoscape.js inside a LiveView JS hook.
 - **Why:** built-in animated pan/zoom/fit and a tree layout, driven from a hook with a few calls. vis-network's physics is harder to steer for camera moves; D3 needs much more hand-written code. Trade-off: less visual freedom than D3.
 - **Agent's role:** the agent compared the three for a LiveView hook and recommended Cytoscape.js; I approved.
-- **Commits:**
+- **Commits:** `c493ddd`
 - **Looking back:**
 
 ### D5. Order the path by prerequisite chains, starting from familiar ground
@@ -112,6 +112,18 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** recompute from today. Sessions are saved per profile and skill (so they survive re-plans like finished steps do); a pure `Schedule.build/2` assigns dates, adds a recap after any missed day and caps the next session at 15 minutes after 3 or more.
 - **Why:** a backlog punishes the user for a break, which is when they're most likely to quit. Pure function, so every rule is a one-line test. `?today=YYYY-MM-DD` simulates time for the demo. Trade-off: no hard deadlines.
 - **Agent's role:** missed days were in my original design; the agent proposed the slide-forward rule and the recap/shorter-session details and implemented them.
+- **Commits:** `000379f`
+- **Looking back:**
+
+### D7. A guided first run, then a dashboard built around "today"
+
+- **When:** day 1
+- **Area:** interface
+- **Context:** with every feature working, the single profile page showed all panels at once. Looking at it, I found it "all over the place": someone landing on it didn't know what to do first.
+- **Options considered:** polish the one-page layout; a home page that explains the idea plus a 3-step setup (what you know → goal → gap) that ends in "Build my map", then a dashboard (progress, today's session, map) with editing moved into a slide-over drawer.
+- **Choice:** the guided setup and the dashboard. One primary button per screen, plain-language labels, skill search instead of a 100-item dropdown, confetti and motion for wins, light and dark themes.
+- **Why:** the brief's capabilities are the same; the difference is whether a first-time user finds them. The "today" card answers the only question a returning user has. Trade-off: editing is one click further away once a path exists.
+- **Agent's role:** I set the direction (clear first step, modern and engaging); the agent designed the flow and visuals, built them, and checked each screen in a browser.
 - **Commits:**
 - **Looking back:**
 

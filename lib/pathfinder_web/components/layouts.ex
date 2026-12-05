@@ -35,23 +35,25 @@ defmodule PathfinderWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <header class="border-b border-base-300 bg-base-100/80 backdrop-blur sticky top-0 z-20">
-      <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        <.link navigate={~p"/"} class="flex items-center gap-2" id="brand">
-          <span class="grid size-8 place-items-center rounded-full bg-[#c62828] text-white shadow">
-            <.icon name="hero-map-pin-solid" class="size-4" />
-          </span>
-          <span class="text-lg font-bold tracking-tight">Pathfinder</span>
-        </.link>
-        <.theme_toggle />
-      </div>
-    </header>
+    <div class="app-bg min-h-screen">
+      <header class="sticky top-0 z-30 border-b border-base-content/5 bg-base-100/70 backdrop-blur-xl">
+        <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+          <.link navigate={~p"/"} class="group flex items-center gap-2.5" id="brand">
+            <span class="relative grid size-9 place-items-center rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-lg shadow-red-500/30 transition group-hover:rotate-6">
+              <.icon name="hero-map-pin-solid" class="size-5" />
+            </span>
+            <span class="text-lg font-extrabold tracking-tight">Pathfinder</span>
+          </.link>
+          <.theme_toggle />
+        </div>
+      </header>
 
-    <main class="px-4 py-8 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-7xl">
-        {render_slot(@inner_block)}
-      </div>
-    </main>
+      <main class="px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl">
+          {render_slot(@inner_block)}
+        </div>
+      </main>
+    </div>
 
     <.flash_group flash={@flash} />
     """
@@ -120,6 +122,7 @@ defmodule PathfinderWeb.Layouts do
         class="flex p-2 cursor-pointer w-1/3"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
+        aria-label="Use system theme"
       >
         <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
       </button>
@@ -128,6 +131,7 @@ defmodule PathfinderWeb.Layouts do
         class="flex p-2 cursor-pointer w-1/3"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
+        aria-label="Use light theme"
       >
         <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
       </button>
@@ -136,6 +140,7 @@ defmodule PathfinderWeb.Layouts do
         class="flex p-2 cursor-pointer w-1/3"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
+        aria-label="Use dark theme"
       >
         <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
       </button>

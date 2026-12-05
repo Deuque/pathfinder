@@ -45,3 +45,4 @@ npm-debug.log
 /demo/out/
 /demo/.venv/
 /demo/models/
+.DS_Store

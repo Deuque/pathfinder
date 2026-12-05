@@ -1,11 +1,15 @@
 // Records the Pathfinder demo video with no human in the loop: Playwright
-// drives the app, macOS `say` reads the narration, ffmpeg joins them.
+// drives the app, a text-to-speech model reads the narration, ffmpeg joins them.
 //
 //   APP_URL     the app with a working model (default http://localhost:4000)
 //   RULES_URL   the same app started with LLM_MODE=fail (default http://localhost:4001)
-//   VOICE       a macOS voice (default Samantha)
+//   TTS         kokoro (local, default), gemini (needs GEMINI_API_KEY) or say (macOS)
+//   VOICE       the voice for that engine (defaults: af_heart, Aoede, Samantha)
 //
-// Output: demo/out/pathfinder-demo.mp4 and pathfinder-demo.srt (captions).
+//   node record.mjs            record the video
+//   node record.mjs --sample   only read the first lines aloud, to compare voices
+//
+// Output in demo/out/: pathfinder-demo.mp4 and pathfinder-demo.srt (captions).
 
 import {chromium} from "playwright"
 import {execFileSync} from "node:child_process"
@@ -14,8 +18,11 @@ import path from "node:path"
 
 const APP = process.env.APP_URL || "http://localhost:4000"
 const RULES = process.env.RULES_URL || "http://localhost:4001"
-const VOICE = process.env.VOICE || "Samantha"
-const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), "out")
+const TTS = process.env.TTS || "kokoro"
+const VOICE = process.env.VOICE || {kokoro: "af_heart", gemini: "Aoede", say: "Samantha"}[TTS]
+const HERE = path.dirname(new URL(import.meta.url).pathname)
+const OUT = path.join(HERE, "out")
+const SAMPLE = process.argv.includes("--sample")
 const SIZE = {width: 1440, height: 900}
 
 const CV = `Junior developer, 2 years. Built internal tools with JavaScript and Node.js, \
@@ -31,7 +38,7 @@ let profileUrl
 
 const scenes = [
   {
-    say: "This is Pathfinder. Tell it what you can do and where you want to go, and it maps the way there, one twenty-minute task a day.",
+    say: "Meet Pathfinder. You tell it what you can already do, and where you want to go. It maps the way there, one twenty-minute task a day.",
     run: async (page) => {
       await page.goto(APP)
       await page.waitForTimeout(2500)
@@ -42,7 +49,7 @@ const scenes = [
     },
   },
   {
-    say: "First, the skill profile. Instead of searching a hundred skills, Alex pastes a CV, or a GitHub link. The AI suggests skills, each with a level and the evidence it found.",
+    say: "Let's set up Alex. Rather than hunting through a hundred skills, Alex just pastes a CV. A GitHub link works too. The AI picks out the skills, with a level, and the evidence for each one.",
     run: async (page) => {
       await hover(page, page.locator("#import-tab-github"))
       await click(page, page.locator("#import-tab-cv"))
@@ -54,7 +61,7 @@ const scenes = [
     },
   },
   {
-    say: "Every suggestion is checked against the fixed skill graph, so the AI can't invent skills. Alex adjusts a level, then adds them.",
+    say: "Every suggestion is checked against a fixed skill graph, so nothing gets made up. Alex tweaks one level, and adds the rest.",
     run: async (page) => {
       const levels = page.locator("#import-review select")
       await hover(page, levels.last())
@@ -66,7 +73,7 @@ const scenes = [
     },
   },
   {
-    say: "Next, the goal, in plain words. The AI turns it into target skills, again only from the graph.",
+    say: "Now the goal, in plain words. The AI turns it into target skills, again, only from the graph.",
     run: async (page) => {
       await click(page, page.locator("#setup-next"))
       await type(page, page.locator("#goal-text"), "Backend developer at a fintech, building Java and Spring Boot services")
@@ -76,7 +83,7 @@ const scenes = [
     },
   },
   {
-    say: "Gap analysis shows only what's missing, plus the prerequisites those skills need. What Alex already knows is covered, and anything unwanted can be skipped.",
+    say: "Here's the gap. Just what's missing, plus anything those skills depend on. What Alex already knows is covered, and anything unwanted can be skipped.",
     run: async (page) => {
       await click(page, page.locator("#save-goal"))
       await page.waitForSelector("#gap-missing")
@@ -86,7 +93,7 @@ const scenes = [
     },
   },
   {
-    say: "The learning path is drawn as a route: numbered stops in prerequisite order, from Alex to the goal.",
+    say: "And here's the learning path, drawn as a route. Numbered stops, in prerequisite order, from Alex all the way to the goal.",
     run: async (page) => {
       await click(page, page.locator("#plan-path"))
       await page.waitForSelector("#dashboard")
@@ -95,7 +102,7 @@ const scenes = [
     },
   },
   {
-    say: "Each step is split into twenty-minute sessions, each with a concrete task and a self-check, written by the AI coach.",
+    say: "The AI coach breaks each step into twenty-minute sessions, each with a concrete task, and a quick self-check.",
     run: async (page) => {
       await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
       await click(page, page.locator("#plan-sessions"))
@@ -104,7 +111,7 @@ const scenes = [
     },
   },
   {
-    say: "Progress: Alex does today's session and checks it off. Finishing a whole step turns its stop green, and the map moves on to the next one.",
+    say: "Alex does today's session, and checks it off. Finish a whole step, and its stop turns green. The map moves on to what's next.",
     run: async (page) => {
       await click(page, page.locator("#complete-today"))
       await page.waitForTimeout(1800)
@@ -118,7 +125,27 @@ const scenes = [
     },
   },
   {
-    say: "Miss a few days, and nothing goes overdue. The plan slides forward, opens with a short recap, and eases you back in with a shorter session.",
+    say: "Change of plans? Alex drops a skill they don't need. The path is re-planned, finished work is kept, and a short note explains exactly what changed.",
+    run: async (page) => {
+      await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
+      await click(page, page.locator("#open-editor"))
+      await page.waitForTimeout(600)
+      const unwanted = page
+        .locator("#editor #gap-missing > li")
+        .filter({hasNotText: /Java|Spring Boot|SQL/})
+        .last()
+        .locator("[id^='gap-remove-']")
+      await click(page, unwanted)
+      await page.waitForTimeout(1200)
+      await click(page, page.locator("#close-editor"))
+      await page.waitForSelector("#what-changed")
+      await hover(page, page.locator("#what-changed"))
+      await page.waitForTimeout(1500)
+      await page.locator("#skill-map").scrollIntoViewIfNeeded()
+    },
+  },
+  {
+    say: "Life gets busy. Say Alex disappears for four days. Nothing goes overdue. The plan slides forward, starts with a quick recap, and eases back in with a shorter session.",
     run: async (page) => {
       const later = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10)
       await page.goto(`${profileUrl}?today=${later}`)
@@ -128,7 +155,7 @@ const scenes = [
     },
   },
   {
-    say: "Disagree with the order? Move a step. If that breaks a prerequisite, the coach pushes back and explains why.",
+    say: "Disagree with the order? Move a step. If that breaks a prerequisite, the coach pushes back, and explains why.",
     run: async (page) => {
       await page.locator("#skill-map").scrollIntoViewIfNeeded()
       await click(page, page.locator("#reorder-from-map"))
@@ -140,7 +167,7 @@ const scenes = [
     },
   },
   {
-    say: "Now the failure case. This is the same app, started with every AI call forced to fail. Ask for suggestions, and simple rules answer instead. The screen says so, and nothing breaks.",
+    say: "Now, what if the AI fails? This is the same app, with every AI call forced to fail. Ask for suggestions, and simple rules step in. The screen says so, and nothing breaks.",
     run: async (page) => {
       await page.goto(profileUrl.replace(APP, RULES))
       await page.waitForSelector("#dashboard")
@@ -157,14 +184,14 @@ const scenes = [
     },
   },
   {
-    say: "Timeouts, invalid answers and outages all end up here, after one retry. After repeated failures a circuit breaker pauses the AI for a minute.",
+    say: "Timeouts, bad answers, and outages all land here, after one retry. And if failures keep coming, a circuit breaker pauses the AI for a minute.",
     run: async (page) => {
       await page.waitForTimeout(2000)
       await click(page, page.locator("#close-editor"))
     },
   },
   {
-    say: "That's Pathfinder: Elixir, Phoenix LiveView, and an AI coach that can't make things up. Thanks for watching.",
+    say: "That's Pathfinder. Elixir, Phoenix LiveView, and an AI coach that can't make things up. Thanks for watching.",
     run: async (page) => {
       await page.goto(profileUrl)
       await page.waitForSelector("#dashboard")
@@ -219,6 +246,74 @@ async function type(page, locator, text) {
   await locator.pressSequentially(text, {delay: 45})
 }
 
+async function speak(text, file) {
+  if (TTS === "say") {
+    execFileSync("say", ["-v", VOICE, "-r", "178", "-o", `${file}.aiff`, text])
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${file}.aiff`, `${file}.wav`])
+  } else if (TTS === "kokoro") {
+    const python = path.join(HERE, ".venv", "bin", "python")
+    execFileSync(python, [path.join(HERE, "tts_kokoro.py"), VOICE, "1.0", `${file}.wav`, text])
+  } else if (TTS === "gemini") {
+    const pcm = await gemini(text)
+    fs.writeFileSync(`${file}.pcm`, pcm)
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", `${file}.pcm`, `${file}.wav`])
+  } else {
+    throw new Error(`TTS must be kokoro, gemini or say, got ${TTS}`)
+  }
+  return `${file}.wav`
+}
+
+const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta"
+let geminiModel = process.env.GEMINI_TTS_MODEL
+
+// Picks the newest Flash text-to-speech model the key can use.
+async function geminiTtsModel(key) {
+  const response = await fetch(`${GEMINI_API}/models?pageSize=1000`, {headers: {"x-goog-api-key": key}})
+  const names = ((await response.json()).models || []).map((model) => model.name.replace("models/", ""))
+  const tts = names.filter((name) => name.includes("tts"))
+  const pick = tts.filter((name) => name.includes("flash") && !name.includes("lite")).sort().reverse()[0] || tts[0]
+  if (!pick) throw new Error(`no text-to-speech model available to this key; models: ${names.join(", ")}`)
+  console.log(`gemini voice model: ${pick} (available: ${tts.join(", ")})`)
+  return pick
+}
+
+async function gemini(text) {
+  const key = process.env.GEMINI_API_KEY
+  if (!key) throw new Error("TTS=gemini needs GEMINI_API_KEY")
+  geminiModel ||= await geminiTtsModel(key)
+
+  const body = {
+    contents: [{parts: [{text: `Read this as a warm, upbeat, natural product-demo narrator, at a relaxed pace:\n\n${text}`}]}],
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: VOICE}}},
+    },
+  }
+
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(`${GEMINI_API}/models/${geminiModel}:generateContent`, {
+      method: "POST",
+      headers: {"x-goog-api-key": key, "content-type": "application/json"},
+      body: JSON.stringify(body),
+    })
+
+    if (response.ok) {
+      const parts = (await response.json()).candidates?.[0]?.content?.parts || []
+      const audio = parts.find((part) => part.inlineData)
+      if (audio) return Buffer.from(audio.inlineData.data, "base64")
+      throw new Error("gemini returned no audio")
+    }
+
+    if (response.status === 429 && attempt < 6) {
+      console.log("gemini: rate limited, waiting 30 s")
+      await new Promise((resolve) => setTimeout(resolve, 30_000))
+      continue
+    }
+
+    throw new Error(`gemini text-to-speech failed (${response.status}): ${(await response.text()).slice(0, 300)}`)
+  }
+}
+
 function seconds(file) {
   return Number(
     execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file])
@@ -234,14 +329,24 @@ function srtTime(s) {
 }
 
 async function main() {
-  fs.rmSync(OUT, {recursive: true, force: true})
+  if (!SAMPLE) fs.rmSync(OUT, {recursive: true, force: true})
   fs.mkdirSync(OUT, {recursive: true})
 
-  const lines = scenes.map((scene, i) => {
-    const file = path.join(OUT, `line-${i}.aiff`)
-    execFileSync("say", ["-v", VOICE, "-r", "178", "-o", file, scene.say])
-    return {file, length: seconds(file)}
-  })
+  const lines = []
+  for (const [i, scene] of scenes.slice(0, SAMPLE ? 3 : scenes.length).entries()) {
+    const file = await speak(scene.say, path.join(OUT, `line-${i}`))
+    lines.push({file, length: seconds(file)})
+    console.log(`narration ${i + 1}: ${lines[i].length.toFixed(1)} s`)
+  }
+
+  if (SAMPLE) {
+    const list = path.join(OUT, "sample.txt")
+    fs.writeFileSync(list, lines.map((line) => `file '${line.file}'`).join("\n"))
+    const sample = path.join(OUT, `sample-${TTS}-${VOICE}.m4a`)
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list, "-c:a", "aac", sample])
+    console.log(`sample: ${sample}`)
+    return
+  }
 
   const browser = await chromium.launch()
   const context = await browser.newContext({viewport: SIZE, recordVideo: {dir: OUT, size: SIZE}})

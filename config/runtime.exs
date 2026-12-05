@@ -26,18 +26,36 @@ config :pathfinder, PathfinderWeb.Endpoint,
 if config_env() != :test do
   config :pathfinder, Pathfinder.LLM.Anthropic, api_key: System.get_env("ANTHROPIC_API_KEY")
 
+  config :pathfinder, Pathfinder.LLM.Gemini,
+    api_key: System.get_env("GEMINI_API_KEY"),
+    model: System.get_env("GEMINI_MODEL", "gemini-flash-latest")
+
   config :pathfinder, Pathfinder.LLM.Ollama,
     url: System.get_env("OLLAMA_URL", "http://localhost:11434"),
     model: System.get_env("OLLAMA_MODEL", "qwen2.5:7b-instruct")
 
   llm =
     case System.get_env("LLM_MODE", "live") do
-      "live" -> [adapter: Pathfinder.LLM.Anthropic]
-      "local" -> [adapter: Pathfinder.LLM.Ollama, timeout: 90_000]
-      "fake" -> [adapter: Pathfinder.LLM.Fake]
-      "fail" -> [adapter: Pathfinder.LLM.Failing]
-      "slow" -> [adapter: Pathfinder.LLM.Slow, timeout: 3_000]
-      other -> raise "LLM_MODE must be live, local, fake, fail or slow, got: #{inspect(other)}"
+      "live" ->
+        [adapter: Pathfinder.LLM.Anthropic]
+
+      "gemini" ->
+        [adapter: Pathfinder.LLM.Gemini]
+
+      "local" ->
+        [adapter: Pathfinder.LLM.Ollama, timeout: 90_000]
+
+      "fake" ->
+        [adapter: Pathfinder.LLM.Fake]
+
+      "fail" ->
+        [adapter: Pathfinder.LLM.Failing]
+
+      "slow" ->
+        [adapter: Pathfinder.LLM.Slow, timeout: 3_000]
+
+      other ->
+        raise "LLM_MODE must be live, gemini, local, fake, fail or slow, got: #{inspect(other)}"
     end
 
   config :pathfinder, Pathfinder.Agent, llm

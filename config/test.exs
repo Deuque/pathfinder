@@ -38,3 +38,7 @@ config :pathfinder, Pathfinder.LLM.Anthropic,
   req_options: [plug: {Req.Test, Pathfinder.LLM.Anthropic}]
 
 config :pathfinder, Pathfinder.LLM.Ollama, req_options: [plug: {Req.Test, Pathfinder.LLM.Ollama}]
+
+config :pathfinder, Pathfinder.LLM.Gemini,
+  api_key: "test-not-a-real-key",
+  req_options: [plug: {Req.Test, Pathfinder.LLM.Gemini}]

@@ -76,7 +76,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** structured outputs with the id `enum`, validated again against the graph (unknown ids dropped). Each call runs in `Task.Supervisor.async_nolink` with a timeout, gets one retry on invalid output, then a deterministic rule-based fallback with a visible notice. A circuit breaker GenServer skips the LLM for 60 s after 3 failures in a row. `LLM_MODE=live|fake|fail|slow` forces each path for the demo.
 - **Why:** the schema makes invented skills impossible on the happy path; the second check keeps the guarantee if the schema is ever loosened. Trade-off: a new schema costs a one-time compile latency on the first call.
 - **Agent's role:** the agent proposed the id `enum` and the circuit breaker while reviewing my design; I accepted both.
-- **Commits:** `5e6739d`, `22419fc`, `0f74729`, `a865f72`
+- **Commits:** `5e6739d`, `22419fc`, `0f74729`, `a865f72`, `4abc7f1` (testing as a newcomer with no key, a goal like "become a backend developer" got no suggestions, so the fallback now also maps role words to a typical skill set)
 - **Looking back:**
 
 ### D4. Cytoscape.js for the animated skill map
@@ -124,7 +124,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** the guided setup and the dashboard. One primary button per screen, plain-language labels, skill search instead of a 100-item dropdown, confetti and motion for wins, light and dark themes.
 - **Why:** the brief's capabilities are the same; the difference is whether a first-time user finds them. The "today" card answers the only question a returning user has. Trade-off: editing is one click further away once a path exists.
 - **Agent's role:** I set the direction (clear first step, modern and engaging); the agent designed the flow and visuals, built them, and checked each screen in a browser.
-- **Commits:**
+- **Commits:** `98d07cb`, `5f5c65a`, `5306b00`
 - **Looking back:**
 
 ## Anything else

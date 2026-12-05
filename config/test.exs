@@ -36,3 +36,5 @@ config :pathfinder, Pathfinder.Agent, adapter: Pathfinder.LLM.Mock, timeout: 100
 config :pathfinder, Pathfinder.LLM.Anthropic,
   api_key: "test-not-a-real-key",
   req_options: [plug: {Req.Test, Pathfinder.LLM.Anthropic}]
+
+config :pathfinder, Pathfinder.LLM.Ollama, req_options: [plug: {Req.Test, Pathfinder.LLM.Ollama}]

@@ -127,5 +127,17 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `98d07cb`, `5f5c65a`, `5306b00`
 - **Looking back:**
 
+### D8. A free local model as a second AI option
+
+- **When:** day 1
+- **Area:** agent setup
+- **Context:** testing as a newcomer without an Anthropic key, I wanted real AI suggestions without paying for a key.
+- **Options considered:** a free hosted API (still needs an account and key); a local model through Ollama behind the existing `Pathfinder.LLM` behaviour.
+- **Choice:** an `Ollama` adapter, selected with `LLM_MODE=local` (default model `qwen2.5:7b-instruct`, overridable with `OLLAMA_MODEL`). Claude stays the default.
+- **Why:** no key, no cost, nothing leaves the machine, and the adapter is ~40 lines because the agent's validation, retry and fallback stay the same. Trade-off: on a 16 GB laptop a 7B model takes ~25 s per goal and picks less precise skills than Claude (for a document chatbot it skipped RAG and LangChain), so it's a fallback for trying the app, not the demo default.
+- **Agent's role:** I asked for free models; the agent found Ollama already installed, built the adapter and compared its answers in the browser.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

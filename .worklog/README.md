@@ -188,8 +188,8 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** both: worked examples in the prompt ("have tried Docker" → 2, "use Git every day" → 4), and evidence saying "tried", "played with", "experimented" or "dabbled" caps the level at 2.
 - **Why:** a small model can ignore a scale but can't get past a check after it. The user still reviews every level.
 - **Agent's role:** wrote both and a test; the fix came from an outside review.
-- **Commits:**
-- **Looking back:**
+- **Commits:** `0b0c9e3`
+- **Looking back:** the check only sees the model's own evidence text, so it catches "tried" only when the model repeats the word; the prompt examples cover the rest.
 
 ## Anything else
 

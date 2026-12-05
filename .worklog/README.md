@@ -177,3 +177,6 @@ The first command should list the commits for that decision. The second should s
 
 ## Anything else
 
+- **Testing as a newcomer shaped the second half.** Each round of "use it without reading anything" found a real problem: no suggestions without a key, a scattered map, sessions left on "Today" after a step was learned, banners that never went away.
+- **The model provider changed mid-build.** Buying Anthropic credits failed on account verification, so development and the demo use Gemini's free tier; the adapters made that a config change, not a rewrite.
+- **Session logs** in `agent-sessions/` are scrubbed by `scripts/scrub_session_logs.exs`: conversation only, no paths, emails, account ids, or context from outside this project.

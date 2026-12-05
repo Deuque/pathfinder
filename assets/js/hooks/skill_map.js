@@ -139,7 +139,9 @@ const style = [
   {
     selector: "edge[kind = 'road']",
     style: {
-      "curve-style": "straight",
+      "curve-style": "unbundled-bezier",
+      "control-point-distances": "data(bend)",
+      "control-point-weights": 0.5,
       "width": 7,
       "line-cap": "round",
       "line-color": "#ffffff",
@@ -336,7 +338,8 @@ export default {
           : node.data("next")
             ? "next"
             : "todo"
-      return {id: `road:${from.id()}->${node.id()}`, source: from.id(), target: node.id(), kind: "road", state}
+      const bend = i % 2 === 0 ? 34 : -34
+      return {id: `road:${from.id()}->${node.id()}`, source: from.id(), target: node.id(), kind: "road", state, bend}
     })
 
     const wanted = new Set(segments.map((segment) => segment.id))

@@ -154,6 +154,10 @@ const scenes = [
   {
     say: "Life gets busy. Say Alex disappears for four days. Nothing goes overdue. The plan slides forward, starts with a quick recap, and eases back in with a shorter session.",
     run: async (page) => {
+      await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
+      await click(page, page.locator("button[data-phx-theme='dark']"))
+      await page.addInitScript(() => localStorage.setItem("phx:theme", "dark"))
+      await page.waitForTimeout(900)
       const later = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10)
       await page.goto(`${profileUrl}?today=${later}`)
       await page.waitForSelector("#recap")
@@ -326,6 +330,36 @@ async function gemini(text) {
   }
 }
 
+// Some voices end (or start) a line with a short burst of noise after the
+// speech. Cut sound shorter than a word off both edges, then fade the edges.
+function cleanEdges(input, output) {
+  const length = seconds(input)
+  const detected = execFileSync("sh", ["-c", `ffmpeg -i '${input}' -af silencedetect=noise=-45dB:d=0.08 -f null - 2>&1`], {encoding: "utf8"})
+  const silences = []
+  for (const match of detected.matchAll(/silence_(start|end): ([\d.]+)/g)) {
+    if (match[1] === "start") silences.push({start: Number(match[2]), end: length})
+    else silences[silences.length - 1].end = Number(match[2])
+  }
+
+  let sounds = []
+  let at = 0
+  for (const silence of silences) {
+    if (silence.start > at) sounds.push({start: at, end: silence.start})
+    at = silence.end
+  }
+  if (at < length) sounds.push({start: at, end: length})
+
+  const word = (sound) => sound.end - sound.start >= 0.26
+  while (sounds.length > 1 && !word(sounds[0])) sounds.shift()
+  while (sounds.length > 1 && !word(sounds[sounds.length - 1])) sounds.pop()
+
+  const from = Math.max(0, sounds[0].start - 0.05)
+  const to = Math.min(length, sounds[sounds.length - 1].end + 0.15)
+  const fade = `afade=t=in:d=0.03,afade=t=out:st=${(to - from - 0.06).toFixed(3)}:d=0.06`
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", from.toFixed(3), "-t", (to - from).toFixed(3), "-i", input, "-af", fade, output])
+  return output
+}
+
 function seconds(file) {
   return Number(
     execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file])
@@ -346,7 +380,7 @@ async function main() {
 
   const lines = []
   for (const [i, scene] of scenes.slice(0, SAMPLE ? 3 : scenes.length).entries()) {
-    const file = await speak(scene.say)
+    const file = cleanEdges(await speak(scene.say), path.join(OUT, `line-${i}.wav`))
     lines.push({file, length: seconds(file)})
     console.log(`narration ${i + 1}: ${lines[i].length.toFixed(1)} s`)
   }

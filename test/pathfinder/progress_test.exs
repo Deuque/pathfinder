@@ -101,5 +101,16 @@ defmodule Pathfinder.ProgressTest do
                {~D[2026-12-11], "Routing"}
              ]
     end
+
+    test "learning a step drops its remaining sessions from the schedule",
+         %{profile: profile, path: path} do
+      Progress.save_sessions(profile.id, @nodejs, coached(["Event loop", "Modules"]))
+      Progress.save_sessions(profile.id, @nextjs, coached(["Routing"]))
+
+      {:ok, path} = Progress.complete_step(path, step_for(path, @nodejs).id)
+
+      assert [%{session: %{title: "Routing"}}] =
+               Progress.schedule(path, ~D[2026-12-10]).upcoming
+    end
   end
 end

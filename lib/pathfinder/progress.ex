@@ -92,9 +92,11 @@ defmodule Pathfinder.Progress do
   def schedule(%Path{profile_id: profile_id, steps: steps}, today) do
     positions = Map.new(steps, &{&1.skill_id, &1.position})
     skill_ids = Map.keys(positions)
+    learned = for %Step{status: :done, skill_id: id} <- steps, into: MapSet.new(), do: id
 
     from(s in StudySession, where: s.profile_id == ^profile_id and s.skill_id in ^skill_ids)
     |> Repo.all()
+    |> Enum.reject(&(&1.skill_id in learned and is_nil(&1.completed_at)))
     |> Enum.sort_by(&{positions[&1.skill_id], &1.position})
     |> Schedule.build(today)
   end

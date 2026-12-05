@@ -39,3 +39,7 @@ npm-debug.log
 *.db
 *.db-*
 
+
+# Demo recorder
+/demo/node_modules/
+/demo/out/

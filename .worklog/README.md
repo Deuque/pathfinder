@@ -163,5 +163,17 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `cfb6667`
 - **Looking back:**
 
+### D11. A demo video recorded by a script, narrated by a synthetic voice
+
+- **When:** day 1
+- **Area:** process
+- **Context:** I wanted the demo made entirely by AI, with no manual recording or narration.
+- **Options considered:** record by hand and add an AI voice; a Playwright script that drives the app scene by scene while macOS `say` reads a narration line per scene, joined with ffmpeg.
+- **Choice:** the script (`demo/record.mjs`). Each scene waits for its narration, a visible cursor shows the clicks, the failure scene runs against the same app started with `LLM_MODE=fail`, and it writes captions too. A re-take is one command, so it can be re-recorded after any change.
+- **Why:** repeatable takes and no human in the loop. The first takes caught real UX problems: banners never went away (now auto-dismissed) and a reorder scene with no prerequisite to break. Trade-off: a synthetic voice.
+- **Agent's role:** the agent proposed the pipeline and wrote the script and narration; I approved the downloads (Playwright, ffmpeg).
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

@@ -1,0 +1,12 @@
+{
+  "name": "pathfinder-demo",
+  "private": true,
+  "description": "Records the Pathfinder demo video: drives the app with Playwright and narrates it.",
+  "type": "module",
+  "scripts": {
+    "record": "node record.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}

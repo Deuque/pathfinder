@@ -229,7 +229,7 @@ export default {
     )
 
     fadeIn(added.union(links))
-    this.arrange(true)
+    this.arrange(true, added)
     clearTimeout(this.camera)
     this.camera = setTimeout(() => {
       this.cy.animate({center: {eles: added}, zoom: 1}, {duration: 350})
@@ -251,12 +251,19 @@ export default {
       .filter((element) => !ids.has(element.id()) && !isOwn(element))
       .remove()
 
+    let fresh = this.cy.collection()
     for (const element of wanted) {
       const existing = this.cy.getElementById(element.data.id)
-      existing.empty() ? fadeIn(this.cy.add(element)) : existing.data(element.data)
+      if (existing.empty()) {
+        const added = this.cy.add(element)
+        fadeIn(added)
+        fresh = fresh.union(added)
+      } else {
+        existing.data(element.data)
+      }
     }
 
-    this.arrange(true)
+    this.arrange(true, fresh)
     clearTimeout(this.camera)
     this.camera = setTimeout(() => {
       this.cy.stop(true)
@@ -266,7 +273,7 @@ export default {
 
   // Lay the steps out as a winding road from "you" to the goal flag, with the
   // skills you already know sitting above the first step they help with.
-  arrange(animate) {
+  arrange(animate, instant = this.cy.collection()) {
     const cy = this.cy
     const stops = cy.nodes("[kind = 'step']").sort((a, b) => a.data("position") - b.data("position"))
     const you = cy.getElementById("you")
@@ -278,6 +285,7 @@ export default {
       finish = cy.add({group: "nodes", data: {id: "finish", kind: "finish", label: "🏁 Goal"}})
       fadeIn(finish)
     }
+    instant = instant.union(finish)
 
     const route = [you, ...stops.toArray(), finish].filter((node) => node.nonempty())
     const perRow = Math.max(3, Math.min(6, Math.floor((cy.width() - 80) / COL)))
@@ -291,6 +299,7 @@ export default {
 
     this.placeKnown(stops, positions)
     this.buildRoad(route)
+    instant.nodes().forEach((node) => positions[node.id()] && node.position(positions[node.id()]))
 
     stops.forEach((node) => node.data("icon", stopIcon(node)))
     cy.edges("[kind = 'prereq']").forEach((edge) => {
@@ -298,7 +307,7 @@ export default {
     })
     cy.elements().removeStyle("underlay-padding line-dash-offset")
 
-    cy.layout({
+    cy.elements().not(instant).layout({
       name: "preset",
       positions: (node) => positions[node.id()] || {x: 0, y: 0},
       fit: false,

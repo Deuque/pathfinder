@@ -97,7 +97,7 @@ export default {
       elements: [],
       minZoom: 0.3,
       maxZoom: 2.2,
-      wheelSensitivity: 0.2,
+      userZoomingEnabled: false,
       boxSelectionEnabled: false,
     })
 
@@ -122,7 +122,7 @@ export default {
     this.cy.elements().remove()
     this.cy.add(toElements(batches))
     this.layout({animate: false})
-    this.cy.fit(undefined, 30)
+    this.frame(false)
   },
 
   reveal({node, edges}) {
@@ -137,7 +137,7 @@ export default {
     this.layout()
     clearTimeout(this.camera)
     this.camera = setTimeout(() => {
-      this.cy.animate({center: {eles: added}, zoom: 1.1}, {duration: 350})
+      this.cy.animate({center: {eles: added}, zoom: 0.9}, {duration: 350})
     }, LAYOUT.animationDuration)
   },
 
@@ -162,8 +162,21 @@ export default {
     clearTimeout(this.camera)
     this.camera = setTimeout(() => {
       this.cy.stop(true)
-      this.cy.animate({fit: {padding: 30}}, {duration: 600})
+      this.frame(true)
     }, LAYOUT.animationDuration + 50)
+  },
+
+  // Fit the whole board, but never magnify a small path past a readable size.
+  frame(animate) {
+    const box = this.cy.elements().boundingBox()
+    if (!box.w || !box.h) return
+    const padding = 40
+    const zoom = Math.min(1, (this.cy.width() - padding * 2) / box.w, (this.cy.height() - padding * 2) / box.h)
+    const pan = {
+      x: (this.cy.width() - zoom * (box.x1 + box.x2)) / 2,
+      y: (this.cy.height() - zoom * (box.y1 + box.y2)) / 2,
+    }
+    animate ? this.cy.animate({zoom, pan}, {duration: 600}) : this.cy.viewport({zoom, pan})
   },
 
   layout(options = {}) {

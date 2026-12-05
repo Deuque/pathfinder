@@ -27,9 +27,8 @@ defmodule PathfinderWeb.ProfileLive.Show do
      |> assign(interpretation: nil, interpreting: false, map_ids: MapSet.new())
      |> assign(debate: nil, debating: false, today: Date.utc_today())
      |> assign(draft_targets: profile.goal_target_ids)
-     |> assign(
-       skill_form: to_form(%{"skill_id" => "", "level" => "3", "years" => "1"}, as: :skill)
-     )
+     |> assign(setup_step: first_setup_step(profile), editor_open: false, pending_reveal: false)
+     |> assign_skill_search("", nil)
      |> assign_goal_form(profile.goal_text || "", profile.goal_kind || :role)
      |> derive()}
   end
@@ -47,14 +46,46 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
   @impl true
   def handle_event("map_ready", _params, socket) do
-    socket = push_event(socket, "map:reset", %{batches: socket.assigns.batches})
-    {:noreply, assign(socket, map_ids: node_ids(socket.assigns.batches))}
+    if socket.assigns.pending_reveal do
+      {:noreply, socket |> assign(pending_reveal: false, map_ids: MapSet.new()) |> animate_map()}
+    else
+      socket = push_event(socket, "map:reset", %{batches: socket.assigns.batches})
+      {:noreply, assign(socket, map_ids: node_ids(socket.assigns.batches))}
+    end
   end
+
+  def handle_event("setup_go", %{"step" => step}, socket),
+    do: {:noreply, assign(socket, setup_step: String.to_integer(step))}
+
+  def handle_event("open_editor", _params, socket),
+    do: {:noreply, assign(socket, editor_open: true)}
+
+  def handle_event("close_editor", _params, socket),
+    do: {:noreply, assign(socket, editor_open: false)}
+
+  def handle_event("search_skill", %{"skill" => params}, socket) do
+    {:noreply,
+     socket
+     |> assign_skill_search(params["query"] || "", socket.assigns.picked_skill)
+     |> assign(skill_level: params["level"] || socket.assigns.skill_level)}
+  end
+
+  def handle_event("pick_skill", %{"skill-id" => skill_id}, socket),
+    do: {:noreply, assign_skill_search(socket, "", SkillGraph.get(String.to_integer(skill_id)))}
+
+  def handle_event("unpick_skill", _params, socket),
+    do: {:noreply, assign_skill_search(socket, "", nil)}
 
   def handle_event("add_skill", %{"skill" => params}, socket) do
     case Profiles.put_skill(socket.assigns.profile, params) do
-      {:ok, profile} -> {:noreply, apply_change(socket, profile, "Skills changed")}
-      {:error, _changeset} -> {:noreply, put_flash(socket, :error, "Pick a skill and a level.")}
+      {:ok, profile} ->
+        {:noreply,
+         socket
+         |> assign_skill_search("", nil)
+         |> apply_change(profile, "Skills changed")}
+
+      {:error, _changeset} ->
+        {:noreply, put_flash(socket, :error, "Search for a skill, pick it, then choose a level.")}
     end
   end
 
@@ -102,7 +133,10 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
     case Profiles.set_goal(profile, %{goal_text: text, goal_kind: kind, goal_target_ids: targets}) do
       {:ok, profile} ->
-        {:noreply, apply_change(socket, profile, "Goal changed")}
+        {:noreply,
+         socket
+         |> assign(setup_step: 3, editor_open: false)
+         |> apply_change(profile, "Goal changed")}
 
       {:error, changeset} ->
         {:noreply, put_flash(socket, :error, first_error(changeset))}
@@ -127,9 +161,8 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
     {:noreply,
      socket
-     |> assign(path: path, explanation: Progress.explain_change(path))
-     |> derive()
-     |> animate_map()}
+     |> assign(path: path, explanation: Progress.explain_change(path), pending_reveal: true)
+     |> derive()}
   end
 
   def handle_event("select_step", %{"skill_id" => skill_id}, socket) do
@@ -179,7 +212,11 @@ defmodule PathfinderWeb.ProfileLive.Show do
       %{status: :todo, id: step_id} ->
         if Enum.all?(sessions, & &1.completed_at),
           do: {:noreply, finish_step(socket, step_id)},
-          else: {:noreply, put_flash(socket, :info, "Session done. See you tomorrow.")}
+          else:
+            {:noreply,
+             socket
+             |> put_flash(:info, "Session done. See you tomorrow.")
+             |> push_event("confetti", %{size: "small"})}
 
       _done_or_off_path ->
         {:noreply, socket}
@@ -318,14 +355,15 @@ defmodule PathfinderWeb.ProfileLive.Show do
     {:ok, path} = Progress.complete_step(socket.assigns.path, step_id)
     socket = socket |> assign(path: path) |> derive()
 
-    note =
+    {note, size} =
       case socket.assigns.summary.next do
-        nil -> "Path complete. Every step for this goal is done."
-        next -> "Step done. Next up: #{skill_name(next.skill_id)}."
+        nil -> {"Path complete. Every step for this goal is done.", "huge"}
+        next -> {"Step done. Next up: #{skill_name(next.skill_id)}.", "big"}
       end
 
     socket
     |> put_flash(:info, note)
+    |> push_event("confetti", %{size: size})
     |> push_event("map:sync", %{batches: socket.assigns.batches})
   end
 
@@ -402,6 +440,27 @@ defmodule PathfinderWeb.ProfileLive.Show do
     )
   end
 
+  defp first_setup_step(%{skills: []}), do: 1
+  defp first_setup_step(%{goal_target_ids: []}), do: 2
+  defp first_setup_step(_profile), do: 3
+
+  defp assign_skill_search(socket, query, picked) do
+    known = MapSet.new(socket.assigns.profile.skills, & &1.skill_id)
+
+    results =
+      query
+      |> SkillGraph.search()
+      |> Enum.reject(&MapSet.member?(known, &1.id))
+      |> Enum.take(6)
+
+    assign(socket,
+      skill_query: query,
+      skill_results: results,
+      picked_skill: picked,
+      skill_level: socket.assigns[:skill_level] || "3"
+    )
+  end
+
   defp node_ids(batches), do: MapSet.new(batches, & &1.node.id)
 
   defp kind_atom(kind) do
@@ -431,239 +490,491 @@ defmodule PathfinderWeb.ProfileLive.Show do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
-      <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <.link navigate={~p"/"} class="text-sm text-base-content/60 hover:underline">
-            ← All profiles
-          </.link>
-          <h1 class="text-3xl font-bold tracking-tight">{@profile.name}</h1>
-          <p :if={@profile.goal_text} class="text-base-content/70">Goal: {@profile.goal_text}</p>
-        </div>
-        <div :if={@summary} id="progress-summary" class="w-full max-w-xs">
-          <div class="mb-1 flex justify-between text-sm">
-            <span class="font-medium">{@summary.done} of {@summary.total} steps done</span>
-            <span class="text-base-content/60">v{@path.version}</span>
-          </div>
-          <progress
-            class="progress progress-primary w-full"
-            value={@summary.done}
-            max={max(@summary.total, 1)}
-          ></progress>
-        </div>
-      </div>
+      <canvas
+        id="confetti"
+        phx-hook="Confetti"
+        phx-update="ignore"
+        class="pointer-events-none fixed inset-0 z-50 size-full"
+      ></canvas>
 
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
-        <div class="space-y-6">
-          <.skills_panel profile={@profile} skill_form={@skill_form} />
-          <.goal_panel
-            goal_form={@goal_form}
-            draft_targets={@draft_targets}
-            interpretation={@interpretation}
-            interpreting={@interpreting}
+      <.setup :if={@path == nil} {assigns} />
+      <.dashboard :if={@path} {assigns} />
+    </Layouts.app>
+    """
+  end
+
+  @setup_steps [{1, "What you know"}, {2, "Your goal"}, {3, "Your gap"}, {4, "Your map"}]
+
+  defp setup(assigns) do
+    assigns = assign(assigns, steps: @setup_steps)
+
+    ~H"""
+    <div id="setup" class="mx-auto max-w-5xl">
+      <.link
+        navigate={~p"/"}
+        class="mb-4 inline-flex items-center gap-1 text-sm text-base-content/60 hover:text-primary"
+      >
+        <.icon name="hero-arrow-left-mini" class="size-4" /> Home
+      </.link>
+      <h1 class="rise text-3xl font-extrabold tracking-tight sm:text-4xl">
+        Hi {@profile.name}, let's map your path.
+      </h1>
+      <p class="rise rise-1 mt-1 text-base-content/65">
+        Three quick steps. You can change anything later.
+      </p>
+
+      <ol id="stepper" class="rise rise-2 my-8 flex items-center gap-2 sm:gap-3">
+        <li :for={{n, label} <- @steps} class="flex flex-1 items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            phx-click={n < @setup_step && "setup_go"}
+            phx-value-step={n}
+            disabled={n >= @setup_step}
+            class={[
+              "flex items-center gap-2 text-sm font-semibold transition",
+              n == @setup_step && "text-primary",
+              n < @setup_step && "text-base-content/80 hover:text-primary",
+              n > @setup_step && "text-base-content/40"
+            ]}
+          >
+            <span class={[
+              "grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold transition",
+              n == @setup_step && "bg-primary text-primary-content shadow-lg shadow-primary/40",
+              n < @setup_step && "bg-success text-success-content",
+              n > @setup_step && "bg-base-content/10"
+            ]}>
+              <.icon :if={n < @setup_step} name="hero-check-mini" class="size-4" />
+              <span :if={n >= @setup_step}>{n}</span>
+            </span>
+            <span class="hidden sm:inline">{label}</span>
+          </button>
+          <span
+            :if={n < 4}
+            class={[
+              "h-0.5 flex-1 rounded-full",
+              n < @setup_step && "bg-success",
+              n >= @setup_step && "bg-base-content/10"
+            ]}
           />
-          <.gap_panel analysis={@analysis} />
+        </li>
+      </ol>
+
+      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div :if={@setup_step == 1} id="setup-skills" class="rise">
+          <.skills_panel {assigns} />
+          <.wizard_footer>
+            <button
+              id="setup-next"
+              phx-click="setup_go"
+              phx-value-step="2"
+              class="btn btn-primary btn-glow"
+            >
+              {if @profile.skills == [], do: "I'm starting from zero", else: "Next: your goal"}
+              <.icon name="hero-arrow-right" class="size-4" />
+            </button>
+          </.wizard_footer>
         </div>
 
-        <div class="space-y-6">
-          <.today_card :if={@path} schedule={@schedule} summary={@summary} today={@today} />
+        <div :if={@setup_step == 2} id="setup-goal" class="rise">
+          <.goal_panel {assigns} />
+          <.wizard_footer back={1}>
+            <button id="save-goal" type="submit" form="goal-form" class="btn btn-primary btn-glow">
+              Next: see my gap <.icon name="hero-arrow-right" class="size-4" />
+            </button>
+          </.wizard_footer>
+        </div>
+
+        <div :if={@setup_step == 3} id="setup-gap" class="rise">
+          <.gap_panel analysis={@analysis} />
+          <.wizard_footer back={2}>
+            <button
+              id="plan-path"
+              phx-click="plan"
+              class="btn btn-primary btn-glow btn-lg"
+              disabled={@analysis.missing == []}
+            >
+              <.icon name="hero-map" class="size-5" /> Build my map
+            </button>
+          </.wizard_footer>
+        </div>
+
+        <aside class="rise rise-3 surface h-fit space-y-4 rounded-3xl p-5 lg:sticky lg:top-24">
+          <p class="text-xs font-bold uppercase tracking-widest text-base-content/50">So far</p>
+          <.summary_row
+            icon="hero-academic-cap"
+            label="You know"
+            value={count_label(length(@profile.skills), "skill")}
+          />
+          <.summary_row
+            icon="hero-flag"
+            label="Aiming for"
+            value={
+              @profile.goal_text ||
+                if(@profile.goal_target_ids == [], do: "Not set yet", else: "Your target skills")
+            }
+          />
+          <.summary_row
+            icon="hero-puzzle-piece"
+            label="To learn"
+            value={count_label(length(@analysis.missing), "skill")}
+          />
+          <p class="border-t border-base-content/10 pt-4 text-sm text-base-content/60">
+            Then you get a map of the route and one 20-minute task a day.
+          </p>
+        </aside>
+      </div>
+    </div>
+    """
+  end
+
+  attr :back, :integer, default: nil
+  slot :inner_block, required: true
+
+  defp wizard_footer(assigns) do
+    ~H"""
+    <div class="mt-5 flex items-center justify-between gap-3">
+      <button
+        :if={@back}
+        type="button"
+        phx-click="setup_go"
+        phx-value-step={@back}
+        class="btn btn-ghost"
+      >
+        <.icon name="hero-arrow-left" class="size-4" /> Back
+      </button>
+      <span :if={!@back}></span>
+      {render_slot(@inner_block)}
+    </div>
+    """
+  end
+
+  attr :icon, :string, required: true
+  attr :label, :string, required: true
+  attr :value, :string, required: true
+
+  defp summary_row(assigns) do
+    ~H"""
+    <div class="flex items-start gap-3">
+      <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+        <.icon name={@icon} class="size-5" />
+      </span>
+      <div class="min-w-0">
+        <p class="text-xs text-base-content/55">{@label}</p>
+        <p class="truncate font-semibold">{@value}</p>
+      </div>
+    </div>
+    """
+  end
+
+  defp count_label(1, noun), do: "1 #{noun}"
+  defp count_label(n, noun), do: "#{n} #{noun}s"
+
+  defp dashboard(assigns) do
+    ~H"""
+    <div id="dashboard" class="space-y-6">
+      <section class="bg-hero rise relative overflow-hidden rounded-[2rem] p-6 shadow-2xl shadow-primary/30 sm:p-8">
+        <div class="absolute -right-16 -top-24 size-72 rounded-full bg-white/10 blur-2xl"></div>
+        <div class="relative flex flex-wrap items-center justify-between gap-6">
+          <div class="flex items-center gap-4">
+            <span class="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/15 text-2xl font-black ring-1 ring-white/25">
+              {String.first(@profile.name)}
+            </span>
+            <div>
+              <.link navigate={~p"/"} class="text-sm text-white/70 hover:text-white">
+                ← All profiles
+              </.link>
+              <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{@profile.name}</h1>
+              <p class="flex items-center gap-1.5 text-white/80">
+                <.icon name="hero-flag-mini" class="size-4" />
+                {@profile.goal_text || Enum.map_join(@profile.goal_target_ids, ", ", &skill_name/1)}
+              </p>
+            </div>
+          </div>
+
+          <div id="progress-summary" class="flex items-center gap-4">
+            <.progress_ring done={@summary.done} total={@summary.total} />
+            <div>
+              <p class="text-lg font-bold">{@summary.done} of {@summary.total} steps done</p>
+              <p class="text-sm text-white/70">
+                <span :if={@summary.next}>Next: {skill_name(@summary.next.skill_id)}</span>
+                <span :if={!@summary.next}>All done!</span> · Plan v{@path.version}
+              </p>
+            </div>
+          </div>
+
+          <button
+            id="open-editor"
+            phx-click="open_editor"
+            class="btn border-0 bg-white/15 text-white backdrop-blur hover:bg-white/25"
+          >
+            <.icon name="hero-adjustments-horizontal" class="size-5" /> Edit skills & goal
+          </button>
+        </div>
+      </section>
+
+      <div class="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <div class="space-y-6 lg:sticky lg:top-24 lg:self-start">
+          <.today_card schedule={@schedule} summary={@summary} today={@today} />
 
           <div
             :if={@explanation != []}
             id="what-changed"
-            class="flex items-start justify-between gap-3 rounded-2xl border border-sky-300 bg-sky-50 p-4 text-sky-950"
+            class="rise surface relative rounded-3xl border-l-4 border-l-info p-5"
           >
-            <div>
-              <p class="font-semibold">What changed</p>
-              <ul class="mt-1 list-disc space-y-0.5 pl-5 text-sm">
-                <li :for={line <- @explanation}>{line}</li>
-              </ul>
-            </div>
             <button
               id="dismiss-explanation"
               phx-click="dismiss_explanation"
-              class="btn btn-ghost btn-xs"
+              class="btn btn-ghost btn-xs btn-circle absolute right-3 top-3"
               aria-label="Dismiss"
             >
               <.icon name="hero-x-mark" class="size-4" />
             </button>
-          </div>
-
-          <.panel
-            id="path-panel"
-            title="Your learning path"
-            subtitle={path_subtitle(@summary)}
-            class="relative"
-          >
-            <:actions>
-              <div class="join" role="tablist">
-                <button
-                  :for={{view, label} <- [{"map", "Map"}, {"list", "List"}]}
-                  id={"view-#{view}"}
-                  phx-click="set_view"
-                  phx-value-view={view}
-                  role="tab"
-                  aria-selected={to_string(@view == view)}
-                  class={["btn btn-sm join-item", @view == view && "btn-active"]}
-                >
-                  {label}
-                </button>
-              </div>
-            </:actions>
-
-            <div class={["relative", @view != "map" && "hidden"]}>
-              <div
-                id="skill-map"
-                phx-hook="SkillMap"
-                phx-update="ignore"
-                class="corkboard h-[560px] w-full rounded-xl"
-                aria-label="Skill map. The same path is available in the list view."
-              >
-              </div>
-              <div
-                :if={@path == nil}
-                class="absolute inset-0 grid place-items-center rounded-xl bg-black/20"
-              >
-                <div class="max-w-sm rounded-xl bg-base-100 p-6 text-center shadow-xl">
-                  <p class="font-semibold">Ready when you are</p>
-                  <p class="mb-4 text-sm text-base-content/70">
-                    Set a goal, check the gap, then pin your path to the board.
-                  </p>
-                  <button
-                    id="plan-path"
-                    phx-click="plan"
-                    class="btn btn-primary"
-                    disabled={@analysis.missing == []}
-                  >
-                    Build my path
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class={["space-y-4", @view != "list" && "hidden"]}>
-              <button :if={@path == nil} id="plan-path-list" phx-click="plan" class="btn btn-primary">
-                Build my path
-              </button>
-              <div
-                :if={@debating || @debate}
-                id="debate"
-                class="space-y-2 rounded-xl border border-base-300 bg-base-200/50 p-3 text-sm"
-              >
-                <p :if={@debating} class="flex items-center gap-2 text-base-content/70">
-                  <span class="loading loading-dots loading-sm"></span> Checking that order…
-                </p>
-                <div :if={@debate && !@debating} class="space-y-1.5">
-                  <p class="font-medium">You: {@debate.ask}</p>
-                  <.source_badge id="debate-source" result={@debate.result} />
-                  <p class={[
-                    "rounded-lg p-2",
-                    @debate.result.value.verdict == :accept && "bg-emerald-50 text-emerald-950",
-                    @debate.result.value.verdict == :reject && "bg-rose-50 text-rose-950"
-                  ]}>
-                    {@debate.result.value.message}
-                  </p>
-                </div>
-              </div>
-              <p :if={@path} class="text-xs text-base-content/60">
-                Drag a step by its handle, or use the arrows, to propose a new order.
-              </p>
-              <ol id="steps" phx-update="stream" phx-hook="StepSorter" class="space-y-2">
-                <li
-                  :for={{dom_id, step} <- @streams.steps}
-                  id={dom_id}
-                  data-step-id={step.id}
-                  class={[
-                    "flex items-center gap-3 rounded-xl border p-3",
-                    step.status == :done && "border-base-300 bg-base-200/60 text-base-content/60",
-                    step.status == :todo && "border-base-300 bg-base-100"
-                  ]}
-                >
-                  <span
-                    data-drag-handle
-                    class="cursor-grab text-base-content/40 hover:text-base-content"
-                    aria-hidden="true"
-                  >
-                    <.icon name="hero-bars-3" class="size-4" />
-                  </span>
-                  <span class="grid size-7 shrink-0 place-items-center rounded-full bg-base-200 text-sm font-semibold">
-                    <.icon :if={step.status == :done} name="hero-check" class="size-4" />
-                    <span :if={step.status == :todo}>{step.position}</span>
-                  </span>
-                  <button
-                    id={"open-step-#{step.id}"}
-                    phx-click="select_step"
-                    phx-value-skill_id={step.skill_id}
-                    class="flex-1 text-left font-medium hover:underline"
-                  >
-                    {skill_name(step.skill_id)}
-                  </button>
-                  <.reason_badge reason={step.reason} />
-                  <span class="flex flex-col">
-                    <button
-                      id={"move-up-#{step.id}"}
-                      phx-click="reorder"
-                      phx-value-step_id={step.id}
-                      phx-value-to={step.position - 1}
-                      disabled={step.position == 1}
-                      class="text-base-content/50 hover:text-base-content disabled:opacity-20"
-                      aria-label={"Move #{skill_name(step.skill_id)} earlier"}
-                    >
-                      <.icon name="hero-chevron-up-mini" class="size-4" />
-                    </button>
-                    <button
-                      id={"move-down-#{step.id}"}
-                      phx-click="reorder"
-                      phx-value-step_id={step.id}
-                      phx-value-to={step.position + 1}
-                      class="text-base-content/50 hover:text-base-content"
-                      aria-label={"Move #{skill_name(step.skill_id)} later"}
-                    >
-                      <.icon name="hero-chevron-down-mini" class="size-4" />
-                    </button>
-                  </span>
-                </li>
-              </ol>
-            </div>
-
-            <.step_detail
-              :if={@selected_skill_id}
-              skill_id={@selected_skill_id}
-              step={step_for(@path, @selected_skill_id)}
-              coaching={@coaching[@selected_skill_id]}
-              advice={@transfers[@selected_skill_id]}
-              levels={@levels}
-              class={
-                if @view == "map",
-                  do: "absolute bottom-8 right-8 top-24 w-[22rem] max-w-[calc(100%-4rem)]",
-                  else: "mt-4"
-              }
-            />
-          </.panel>
-
-          <div class="flex flex-wrap gap-4 text-xs text-base-content/70" aria-hidden="true">
-            <span class="flex items-center gap-1">
-              <span class="size-3 rounded bg-[#ffd54f]"></span> Goal
-            </span>
-            <span class="flex items-center gap-1">
-              <span class="size-3 rounded bg-[#f6efdc] ring-1 ring-[#d8cdb0]"></span> To learn
-            </span>
-            <span class="flex items-center gap-1">
-              <span class="size-3 rounded bg-[#cfd6dc]"></span> Known
-            </span>
-            <span class="flex items-center gap-1">
-              <span class="size-3 rounded bg-[#b8bec4]"></span> Done
-            </span>
-            <span class="flex items-center gap-1">
-              <span class="h-0.5 w-5 bg-[#c62828]"></span> Prerequisite
-            </span>
-            <span class="flex items-center gap-1">
-              <span class="h-0.5 w-5 border-t-2 border-dashed border-[#1e88e5]"></span>
-              Builds on what you know
-            </span>
+            <p class="mb-2 flex items-center gap-2 font-bold">
+              <.icon name="hero-arrow-path-rounded-square" class="size-5 text-info" /> What changed
+            </p>
+            <ul class="space-y-1.5 text-sm">
+              <li :for={line <- @explanation} class="flex gap-2">
+                <span class="mt-2 size-1.5 shrink-0 rounded-full bg-info"></span>
+                <span>{line}</span>
+              </li>
+            </ul>
           </div>
         </div>
+
+        <.panel
+          id="path-panel"
+          title="Your map"
+          icon="hero-map"
+          subtitle="Tap a step to see its sessions. Switch to the list to reorder."
+          class="rise rise-1 relative"
+        >
+          <:actions>
+            <div class="flex rounded-full bg-base-content/5 p-1" role="tablist">
+              <button
+                :for={
+                  {view, label, icon} <- [
+                    {"map", "Map", "hero-map"},
+                    {"list", "List", "hero-list-bullet"}
+                  ]
+                }
+                id={"view-#{view}"}
+                phx-click="set_view"
+                phx-value-view={view}
+                role="tab"
+                aria-selected={to_string(@view == view)}
+                class={[
+                  "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition",
+                  @view == view && "bg-base-100 text-primary shadow",
+                  @view != view && "text-base-content/60 hover:text-base-content"
+                ]}
+              >
+                <.icon name={icon} class="size-4" /> {label}
+              </button>
+            </div>
+          </:actions>
+
+          <div class={["relative", @view != "map" && "hidden"]}>
+            <div
+              id="skill-map"
+              phx-hook="SkillMap"
+              phx-update="ignore"
+              class="corkboard h-[620px] w-full rounded-2xl"
+              aria-label="Skill map. The same path is available in the list view."
+            >
+            </div>
+            <.legend />
+          </div>
+
+          <div class={["space-y-4", @view != "list" && "hidden"]}>
+            <div
+              :if={@debating || @debate}
+              id="debate"
+              class="rise space-y-2 rounded-2xl border border-base-content/10 bg-base-content/[0.03] p-4 text-sm"
+            >
+              <.thinking :if={@debating} label="Checking that order against the prerequisites…" />
+              <div :if={@debate && !@debating} class="space-y-2">
+                <p class="flex justify-end">
+                  <span class="rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-primary-content">
+                    {@debate.ask}
+                  </span>
+                </p>
+                <div class="flex items-start gap-2">
+                  <span class="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-secondary text-white">
+                    <.icon name="hero-sparkles-mini" class="size-4" />
+                  </span>
+                  <div class="space-y-1.5">
+                    <.source_badge id="debate-source" result={@debate.result} />
+                    <p class={[
+                      "rounded-2xl rounded-tl-sm px-3 py-2",
+                      @debate.result.value.verdict == :accept &&
+                        "bg-emerald-100 text-emerald-950",
+                      @debate.result.value.verdict == :reject && "bg-rose-100 text-rose-950"
+                    ]}>
+                      {@debate.result.value.message}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="flex items-center gap-1.5 text-xs text-base-content/60">
+              <.icon name="hero-arrows-up-down-mini" class="size-4" />
+              Drag a step by its handle, or use the arrows. The coach checks your new order.
+            </p>
+            <ol id="steps" phx-update="stream" phx-hook="StepSorter" class="space-y-2">
+              <li
+                :for={{dom_id, step} <- @streams.steps}
+                id={dom_id}
+                data-step-id={step.id}
+                class={[
+                  "group flex items-center gap-3 rounded-2xl border p-3 transition",
+                  step.status == :done && "border-transparent bg-base-content/5 text-base-content/50",
+                  step.status == :todo &&
+                    "border-base-content/10 bg-base-100 hover:border-primary/40 hover:shadow-md"
+                ]}
+              >
+                <span
+                  data-drag-handle
+                  class="cursor-grab text-base-content/30 hover:text-base-content"
+                  aria-hidden="true"
+                >
+                  <.icon name="hero-bars-3" class="size-4" />
+                </span>
+                <span class={[
+                  "grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold",
+                  step.status == :done && "bg-success text-success-content",
+                  step.status == :todo && "bg-primary/10 text-primary"
+                ]}>
+                  <.icon :if={step.status == :done} name="hero-check-mini" class="size-4" />
+                  <span :if={step.status == :todo}>{step.position}</span>
+                </span>
+                <button
+                  id={"open-step-#{step.id}"}
+                  phx-click="select_step"
+                  phx-value-skill_id={step.skill_id}
+                  class={[
+                    "flex-1 text-left font-semibold hover:text-primary",
+                    step.status == :done && "line-through"
+                  ]}
+                >
+                  {skill_name(step.skill_id)}
+                </button>
+                <.reason_badge reason={step.reason} />
+                <span class="flex flex-col">
+                  <button
+                    id={"move-up-#{step.id}"}
+                    phx-click="reorder"
+                    phx-value-step_id={step.id}
+                    phx-value-to={step.position - 1}
+                    disabled={step.position == 1}
+                    class="text-base-content/40 hover:text-primary disabled:opacity-20"
+                    aria-label={"Move #{skill_name(step.skill_id)} earlier"}
+                  >
+                    <.icon name="hero-chevron-up-mini" class="size-4" />
+                  </button>
+                  <button
+                    id={"move-down-#{step.id}"}
+                    phx-click="reorder"
+                    phx-value-step_id={step.id}
+                    phx-value-to={step.position + 1}
+                    class="text-base-content/40 hover:text-primary"
+                    aria-label={"Move #{skill_name(step.skill_id)} later"}
+                  >
+                    <.icon name="hero-chevron-down-mini" class="size-4" />
+                  </button>
+                </span>
+              </li>
+            </ol>
+          </div>
+
+          <.step_detail
+            :if={@selected_skill_id}
+            skill_id={@selected_skill_id}
+            step={step_for(@path, @selected_skill_id)}
+            coaching={@coaching[@selected_skill_id]}
+            advice={@transfers[@selected_skill_id]}
+            levels={@levels}
+            class={
+              if @view == "map",
+                do: "absolute bottom-8 right-8 top-24 w-[24rem] max-w-[calc(100%-4rem)]",
+                else: "mt-4"
+            }
+          />
+        </.panel>
       </div>
-    </Layouts.app>
+
+      <.editor_drawer {assigns} />
+    </div>
+    """
+  end
+
+  defp editor_drawer(assigns) do
+    ~H"""
+    <div id="editor">
+      <div
+        phx-click="close_editor"
+        class={[
+          "drawer-scrim fixed inset-0 z-40 bg-black/40 backdrop-blur-sm",
+          @editor_open && "opacity-100",
+          !@editor_open && "pointer-events-none opacity-0"
+        ]}
+      >
+      </div>
+      <aside
+        class={[
+          "drawer-panel fixed inset-y-0 right-0 z-40 flex w-full max-w-lg flex-col bg-base-200 shadow-2xl",
+          @editor_open && "translate-x-0",
+          !@editor_open && "translate-x-full"
+        ]}
+        inert={!@editor_open}
+        phx-window-keydown={@editor_open && "close_editor"}
+        phx-key="Escape"
+      >
+        <div class="flex items-center justify-between border-b border-base-content/10 px-6 py-4">
+          <div>
+            <p class="text-lg font-bold">Edit skills & goal</p>
+            <p class="text-sm text-base-content/60">Your map updates as you change things.</p>
+          </div>
+          <button
+            id="close-editor"
+            phx-click="close_editor"
+            class="btn btn-ghost btn-circle btn-sm"
+            aria-label="Close"
+          >
+            <.icon name="hero-x-mark" class="size-5" />
+          </button>
+        </div>
+        <div class="flex-1 space-y-5 overflow-y-auto p-5">
+          <.skills_panel {assigns} />
+          <.goal_panel {assigns} />
+          <button id="save-goal" type="submit" form="goal-form" class="btn btn-primary w-full">
+            Save goal and update my map
+          </button>
+          <.gap_panel analysis={@analysis} />
+        </div>
+      </aside>
+    </div>
+    """
+  end
+
+  defp legend(assigns) do
+    ~H"""
+    <div
+      class="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded-xl bg-black/45 px-3 py-2 text-[11px] font-medium text-white backdrop-blur"
+      aria-hidden="true"
+    >
+      <span class="flex items-center gap-1">
+        <span class="size-2.5 rounded-full bg-[#c62828] ring-2 ring-white/60"></span> You
+      </span>
+      <span class="flex items-center gap-1"><span class="size-2.5 rounded bg-[#ffd54f]"></span> Goal</span>
+      <span class="flex items-center gap-1"><span class="size-2.5 rounded bg-[#f6efdc]"></span>
+      To learn</span>
+      <span class="flex items-center gap-1"><span class="size-2.5 rounded bg-[#cfd6dc]"></span>
+      Known / done</span>
+      <span class="flex items-center gap-1"><span class="h-0.5 w-4 bg-[#ef5350]"></span> Needs</span>
+      <span class="flex items-center gap-1">
+        <span class="h-0.5 w-4 border-t-2 border-dashed border-[#64b5f6]"></span> Builds on
+      </span>
+    </div>
     """
   end
 
@@ -675,231 +986,364 @@ defmodule PathfinderWeb.ProfileLive.Show do
     assigns = assign(assigns, next: List.first(assigns.schedule.upcoming))
 
     ~H"""
-    <section id="today" class="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm">
-      <div class="mb-3 flex items-center justify-between">
-        <h2 class="font-semibold">Today · {Calendar.strftime(@today, "%a %d %b")}</h2>
-        <span :if={@schedule.missed_days > 0} class="badge badge-warning">
+    <section id="today" class="surface rise overflow-hidden rounded-3xl">
+      <div class="flex items-center justify-between border-b border-base-content/10 px-5 py-4">
+        <div class="flex items-center gap-3">
+          <span class="relative grid size-10 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-orange-500/30">
+            <.icon name="hero-sun" class="size-5" />
+          </span>
+          <div>
+            <h2 class="font-bold leading-tight">Today</h2>
+            <p class="text-xs text-base-content/60">{Calendar.strftime(@today, "%A %d %B")}</p>
+          </div>
+        </div>
+        <span
+          :if={@schedule.missed_days > 0}
+          class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900"
+        >
           {@schedule.missed_days} missed {if @schedule.missed_days == 1, do: "day", else: "days"}
         </span>
       </div>
 
-      <p
-        :if={@schedule.recap}
-        id="recap"
-        class="mb-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-950"
-      >
-        {@schedule.recap}
-      </p>
-
-      <div :if={@next} id="next-session" class="space-y-2">
-        <p class="text-xs uppercase tracking-wide text-base-content/60">
-          {if @next.date == @today, do: "Today", else: Calendar.strftime(@next.date, "%A")} · {skill_name(
-            @next.session.skill_id
-          )} · {@next.session.minutes} min
-        </p>
-        <p class="font-semibold">{@next.session.title}</p>
-        <p class="text-sm">{@next.session.task}</p>
-        <div class="flex gap-2 pt-1">
-          <button
-            id="open-today-step"
-            phx-click="select_step"
-            phx-value-skill_id={@next.session.skill_id}
-            class="btn btn-sm btn-outline"
-          >
-            Open step
-          </button>
-          <button
-            id="complete-today"
-            phx-click="complete_session"
-            phx-value-session-id={@next.session.id}
-            phx-value-skill-id={@next.session.skill_id}
-            class="btn btn-sm btn-success"
-          >
-            Done
-          </button>
-        </div>
-        <ul
-          :if={length(@schedule.upcoming) > 1}
-          class="mt-3 space-y-1 border-t border-base-300 pt-3 text-sm"
+      <div class="space-y-4 p-5">
+        <div
+          :if={@schedule.recap}
+          id="recap"
+          class="flex gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950"
         >
+          <.icon name="hero-hand-raised" class="mt-0.5 size-5 shrink-0 text-amber-600" />
+          <p>{@schedule.recap}</p>
+        </div>
+
+        <p
+          :if={@next && @next.date != @today}
+          id="done-for-today"
+          class="flex items-center gap-2 rounded-2xl bg-success/10 p-3 text-sm font-semibold text-success"
+        >
+          <.icon name="hero-check-badge" class="size-5" /> You're done for today. Here's what's next.
+        </p>
+
+        <div :if={@next} id="next-session" class="space-y-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span class="rounded-full bg-primary/10 px-2.5 py-1 text-primary">
+              {skill_name(@next.session.skill_id)}
+            </span>
+            <span class="inline-flex items-center gap-1 rounded-full bg-base-content/5 px-2.5 py-1 text-base-content/70">
+              <.icon name="hero-clock-mini" class="size-3.5" /> {@next.session.minutes} min
+            </span>
+            <span :if={@next.date != @today} class="text-base-content/60">
+              {Calendar.strftime(@next.date, "%A")}
+            </span>
+          </div>
+          <p class="text-lg font-bold leading-snug">{@next.session.title}</p>
+          <p class="text-sm text-base-content/75">{@next.session.task}</p>
+          <div class="flex gap-2 pt-1">
+            <button
+              id="complete-today"
+              phx-click="complete_session"
+              phx-value-session-id={@next.session.id}
+              phx-value-skill-id={@next.session.skill_id}
+              class="btn btn-success flex-1"
+            >
+              <.icon name="hero-check" class="size-4" />
+              {if @next.date == @today, do: "I did it", else: "Do it early"}
+            </button>
+            <button
+              id="open-today-step"
+              phx-click="select_step"
+              phx-value-skill_id={@next.session.skill_id}
+              class="btn btn-ghost"
+            >
+              Details
+            </button>
+          </div>
+        </div>
+
+        <ul :if={length(@schedule.upcoming) > 1} class="relative space-y-3 pl-5 text-sm">
+          <span class="absolute bottom-2 left-[5px] top-2 w-px bg-base-content/15"></span>
           <li
             :for={%{date: date, session: session} <- Enum.slice(@schedule.upcoming, 1, 4)}
-            class="flex justify-between text-base-content/70"
+            class="relative"
           >
-            <span>{Calendar.strftime(date, "%a %d")} · {session.title}</span>
-            <span>{skill_name(session.skill_id)}</span>
+            <span class="absolute -left-5 top-1.5 size-2.5 rounded-full border-2 border-base-100 bg-base-content/30"></span>
+            <p class="text-xs text-base-content/50">{Calendar.strftime(date, "%a %d %b")}</p>
+            <p class="font-medium">{session.title}</p>
           </li>
         </ul>
-      </div>
 
-      <div :if={@next == nil && @summary.next} class="flex items-center justify-between gap-3">
-        <p class="text-sm text-base-content/70">
-          Next step: <span class="font-semibold">{skill_name(@summary.next.skill_id)}</span>. Plan its 20-minute sessions to get today's task.
-        </p>
-        <button
-          id="plan-sessions"
-          phx-click="select_step"
-          phx-value-skill_id={@summary.next.skill_id}
-          class="btn btn-sm btn-primary"
-        >
-          Plan sessions
-        </button>
-      </div>
+        <div :if={@next == nil && @summary.next} class="space-y-3">
+          <p class="text-sm text-base-content/70">
+            Your next step is <span class="font-bold text-base-content">{skill_name(@summary.next.skill_id)}</span>.
+            Let the coach split it into 20-minute sessions.
+          </p>
+          <button
+            id="plan-sessions"
+            phx-click="select_step"
+            phx-value-skill_id={@summary.next.skill_id}
+            class="btn btn-primary btn-glow w-full"
+          >
+            <.icon name="hero-sparkles" class="size-4" /> Plan my sessions
+          </button>
+        </div>
 
-      <p :if={@next == nil && @summary.next == nil} class="text-sm text-success">
-        Every step is done. Time to set a new goal.
-      </p>
+        <div :if={@next == nil && @summary.next == nil} class="py-4 text-center">
+          <p class="text-4xl">🎉</p>
+          <p class="mt-2 font-bold">Every step is done.</p>
+          <p class="text-sm text-base-content/60">Set a new goal to keep going.</p>
+        </div>
+      </div>
     </section>
     """
   end
 
-  defp path_subtitle(nil), do: "Not planned yet"
-  defp path_subtitle(%{next: nil}), do: "All steps done"
-  defp path_subtitle(%{next: next}), do: "Next up: #{skill_name(next.skill_id)}"
-
-  attr :profile, :map, required: true
-  attr :skill_form, :map, required: true
+  @levels [
+    {"1", "Heard of it"},
+    {"2", "Tried it"},
+    {"3", "Use it"},
+    {"4", "Strong"},
+    {"5", "Expert"}
+  ]
 
   defp skills_panel(assigns) do
+    assigns = assign(assigns, level_options: @levels)
+
     ~H"""
-    <.panel id="skills-panel" title="What you know" subtitle="Level 3 or more counts as known.">
-      <ul id="known-skills" class="mb-4 space-y-1.5">
-        <li :if={@profile.skills == []} class="text-sm text-base-content/60">
-          No skills yet. Add the ones you use.
+    <.panel
+      id="skills-panel"
+      title="What do you already know?"
+      icon="hero-academic-cap"
+      subtitle="Search a skill, say how well you know it. 'Use it' or better counts as known."
+    >
+      <.form
+        for={%{}}
+        as={:skill}
+        id="skill-form"
+        phx-change="search_skill"
+        phx-submit="add_skill"
+        class="space-y-3"
+      >
+        <input type="hidden" name="skill[skill_id]" value={@picked_skill && @picked_skill.id} />
+
+        <div :if={!@picked_skill} class="relative">
+          <.icon
+            name="hero-magnifying-glass"
+            class="pointer-events-none absolute left-3.5 top-3 z-10 size-5 text-base-content/40"
+          />
+          <input
+            id="skill-query"
+            type="text"
+            name="skill[query]"
+            value={@skill_query}
+            placeholder="Try JavaScript, SQL, Docker…"
+            autocomplete="off"
+            phx-debounce="150"
+            class="input w-full pl-11"
+          />
+          <ul
+            :if={@skill_results != []}
+            id="skill-results"
+            class="absolute z-20 mt-1 w-full overflow-hidden rounded-2xl border border-base-content/10 bg-base-100 shadow-xl"
+          >
+            <li :for={skill <- @skill_results}>
+              <button
+                type="button"
+                id={"pick-skill-#{skill.id}"}
+                phx-click="pick_skill"
+                phx-value-skill-id={skill.id}
+                class="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-primary/10"
+              >
+                <span class="font-medium">{skill.name}</span>
+                <span :if={skill.parent_id} class="text-xs text-base-content/50">
+                  builds on {skill_name(skill.parent_id)}
+                </span>
+              </button>
+            </li>
+          </ul>
+          <p
+            :if={@skill_results == [] && String.trim(@skill_query) != ""}
+            class="mt-1 px-1 text-xs text-base-content/50"
+          >
+            No match in the skill list.
+          </p>
+        </div>
+
+        <div
+          :if={@picked_skill}
+          class="pop space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-3"
+        >
+          <div class="flex items-center justify-between">
+            <span class="font-bold">{@picked_skill.name}</span>
+            <button
+              type="button"
+              phx-click="unpick_skill"
+              class="btn btn-ghost btn-xs"
+              aria-label="Pick another skill"
+            >
+              Change
+            </button>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="How well you know it">
+            <label :for={{value, label} <- @level_options} class="cursor-pointer">
+              <input
+                type="radio"
+                name="skill[level]"
+                value={value}
+                checked={@skill_level == value}
+                class="peer sr-only"
+              />
+              <span class="flex flex-col items-center rounded-xl border border-base-content/10 bg-base-100 px-1 py-2 text-center text-[11px] leading-tight transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-content peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                <span class="text-base font-bold">{value}</span>{label}
+              </span>
+            </label>
+          </div>
+          <div class="flex items-end gap-2">
+            <label class="flex-1 text-xs text-base-content/60">
+              Years using it
+              <input
+                type="number"
+                name="skill[years]"
+                value="1"
+                min="0"
+                max="50"
+                class="input input-sm mt-1 w-full"
+              />
+            </label>
+            <button id="add-skill" class="btn btn-primary btn-sm">
+              <.icon name="hero-plus" class="size-4" /> Add
+            </button>
+          </div>
+        </div>
+      </.form>
+
+      <ul id="known-skills" class="mt-4 flex flex-wrap gap-2">
+        <li
+          :if={@profile.skills == []}
+          class="w-full rounded-2xl border border-dashed border-base-content/15 p-4 text-center text-sm text-base-content/55"
+        >
+          Nothing yet. Add the tools and languages you use, even a little.
         </li>
         <li
           :for={skill <- @profile.skills}
           id={"skill-#{skill.skill_id}"}
-          class="flex items-center justify-between gap-2 rounded-lg bg-base-200/60 px-3 py-1.5 text-sm"
+          class="pop group inline-flex items-center gap-2 rounded-full border border-base-content/10 bg-base-100 py-1.5 pl-3 pr-1.5 text-sm"
         >
-          <span class="font-medium">{skill_name(skill.skill_id)}</span>
-          <span class="flex items-center gap-3">
-            <.level_dots level={skill.level} />
-            <span class="w-8 text-right text-base-content/60">{skill.years}y</span>
-            <button
-              id={"remove-skill-#{skill.skill_id}"}
-              phx-click="remove_skill"
-              phx-value-skill-id={skill.skill_id}
-              class="text-base-content/40 hover:text-error"
-              aria-label={"Remove #{skill_name(skill.skill_id)}"}
-            >
-              <.icon name="hero-x-mark" class="size-4" />
-            </button>
-          </span>
+          <span class="font-semibold">{skill_name(skill.skill_id)}</span>
+          <.level_dots level={skill.level} />
+          <button
+            id={"remove-skill-#{skill.skill_id}"}
+            phx-click="remove_skill"
+            phx-value-skill-id={skill.skill_id}
+            class="grid size-5 place-items-center rounded-full text-base-content/40 hover:bg-error/10 hover:text-error"
+            aria-label={"Remove #{skill_name(skill.skill_id)}"}
+          >
+            <.icon name="hero-x-mark-mini" class="size-3.5" />
+          </button>
         </li>
       </ul>
-
-      <.form for={@skill_form} id="skill-form" phx-submit="add_skill" class="grid grid-cols-6 gap-2">
-        <div class="col-span-6">
-          <.input
-            field={@skill_form[:skill_id]}
-            type="select"
-            prompt="Add a skill…"
-            options={skill_options(Enum.map(@profile.skills, & &1.skill_id))}
-          />
-        </div>
-        <div class="col-span-3">
-          <.input
-            field={@skill_form[:level]}
-            type="select"
-            label="Level"
-            options={[
-              {"1 · heard of it", 1},
-              {"2 · tried it", 2},
-              {"3 · use it", 3},
-              {"4 · strong", 4},
-              {"5 · expert", 5}
-            ]}
-          />
-        </div>
-        <div class="col-span-2">
-          <.input field={@skill_form[:years]} type="number" label="Years" min="0" max="50" />
-        </div>
-        <div class="col-span-1 flex items-end pb-1">
-          <button id="add-skill" class="btn btn-primary btn-square" aria-label="Add skill">
-            <.icon name="hero-plus" class="size-5" />
-          </button>
-        </div>
-      </.form>
     </.panel>
     """
   end
 
-  attr :goal_form, :map, required: true
-  attr :draft_targets, :list, required: true
-  attr :interpretation, :map, required: true
-  attr :interpreting, :boolean, required: true
-
   defp goal_panel(assigns) do
-    assigns = assign(assigns, :kinds, Enum.map(@kinds, fn {atom, label} -> {label, atom} end))
+    assigns = assign(assigns, :kinds, @kinds)
 
     ~H"""
-    <.panel id="goal-panel" title="Where you want to go" subtitle="A role, a project, or a new stack.">
+    <.panel
+      id="goal-panel"
+      title="Where do you want to go?"
+      icon="hero-flag"
+      subtitle="In your own words: a job, something to build, or a new technology."
+    >
       <.form
         for={@goal_form}
         id="goal-form"
         phx-change="goal_change"
         phx-submit="save_goal"
-        class="space-y-2"
+        class="space-y-3"
       >
-        <.input
-          field={@goal_form[:goal_text]}
-          type="textarea"
-          placeholder="e.g. Backend role at a fintech"
+        <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Kind of goal">
+          <label :for={{kind, label} <- @kinds} class="cursor-pointer">
+            <input
+              type="radio"
+              name="goal[goal_kind]"
+              value={kind}
+              checked={@goal_kind == kind}
+              class="peer sr-only"
+            />
+            <span class="inline-block rounded-full border border-base-content/15 px-3.5 py-1.5 text-sm font-medium transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-content peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+              {label}
+            </span>
+          </label>
+        </div>
+        <textarea
+          id="goal-text"
+          name="goal[goal_text]"
           rows="2"
-        />
-        <.input field={@goal_form[:goal_kind]} type="select" options={@kinds} />
+          placeholder="e.g. Backend developer at a fintech"
+          phx-debounce="200"
+          class="textarea w-full text-base"
+        >{@goal_text}</textarea>
       </.form>
 
       <button
         id="interpret-goal"
         phx-click="interpret"
-        class="btn btn-sm btn-outline mb-3 w-full"
+        class="btn btn-glow mt-3 w-full border-0 bg-gradient-to-r from-primary to-secondary text-white"
         disabled={@interpreting}
       >
         <span :if={@interpreting} class="loading loading-spinner loading-xs"></span>
         <.icon :if={!@interpreting} name="hero-sparkles" class="size-4" />
-        {if @interpreting, do: "Reading your goal…", else: "Suggest target skills"}
+        {if @interpreting, do: "Reading your goal…", else: "Suggest the skills I need"}
       </button>
 
-      <div :if={@interpretation} id="interpretation" class="mb-3 space-y-1.5">
+      <div :if={@interpreting} class="mt-3">
+        <.thinking label="Matching your goal to the skill list…" />
+      </div>
+
+      <div
+        :if={@interpretation && !@interpreting}
+        id="interpretation"
+        class="rise mt-3 space-y-1.5 rounded-2xl bg-base-content/[0.03] p-3"
+      >
         <.source_badge id="interpretation-source" result={@interpretation} />
         <p class="text-sm text-base-content/80">{@interpretation.value.rationale}</p>
       </div>
 
-      <p class="mb-1 text-sm font-medium">Target skills</p>
-      <ul id="draft-targets" class="mb-2 flex flex-wrap gap-1.5">
-        <li :if={@draft_targets == []} class="text-sm text-base-content/60">None yet.</li>
+      <p class="mb-2 mt-5 text-sm font-bold">Skills to aim for</p>
+      <ul id="draft-targets" class="mb-3 flex flex-wrap gap-2">
+        <li
+          :if={@draft_targets == []}
+          class="w-full rounded-2xl border border-dashed border-base-content/15 p-3 text-center text-sm text-base-content/55"
+        >
+          Let the AI suggest some, or add your own below.
+        </li>
         <li
           :for={skill_id <- @draft_targets}
           id={"target-#{skill_id}"}
-          class="inline-flex items-center gap-1 rounded-full bg-yellow-200 py-0.5 pl-2.5 pr-1 text-sm text-yellow-950"
+          class="pop inline-flex items-center gap-1 rounded-full bg-amber-200 py-1 pl-3 pr-1 text-sm font-semibold text-amber-950"
         >
+          <.icon name="hero-flag-mini" class="size-3.5" />
           {skill_name(skill_id)}
           <button
             id={"remove-target-#{skill_id}"}
             phx-click="remove_target"
             phx-value-skill-id={skill_id}
             aria-label={"Remove #{skill_name(skill_id)}"}
-            class="rounded-full p-0.5 hover:bg-yellow-300"
+            class="grid size-5 place-items-center rounded-full hover:bg-amber-300"
           >
             <.icon name="hero-x-mark-mini" class="size-3.5" />
           </button>
         </li>
       </ul>
-      <.form for={%{}} as={:target} id="target-form" phx-change="add_target" class="mb-3">
+      <.form for={%{}} as={:target} id="target-form" phx-change="add_target">
         <.input
           name="target[skill_id]"
           value=""
           type="select"
-          prompt="Add a target skill…"
+          prompt="+ Add a skill to aim for"
           options={skill_options(@draft_targets)}
         />
       </.form>
-
-      <button id="save-goal" type="submit" form="goal-form" class="btn btn-primary w-full">
-        Save goal
-      </button>
     </.panel>
     """
   end
@@ -910,52 +1354,63 @@ defmodule PathfinderWeb.ProfileLive.Show do
     ~H"""
     <.panel
       id="gap-panel"
-      title="Your gap"
-      subtitle={"#{length(@analysis.missing)} skills to learn for this goal"}
+      title="Here's what you're missing"
+      icon="hero-puzzle-piece"
+      subtitle={gap_subtitle(@analysis)}
     >
-      <ul id="gap-missing" class="mb-3 space-y-1.5">
-        <li :if={@analysis.missing == []} class="text-sm text-base-content/60">
-          Nothing missing yet. Set a goal to see your gap.
+      <ul id="gap-missing" class="mb-4 grid gap-2 sm:grid-cols-2">
+        <li
+          :if={@analysis.missing == []}
+          class="col-span-full rounded-2xl border border-dashed border-base-content/15 p-4 text-center text-sm text-base-content/55"
+        >
+          Nothing to learn yet. Set a goal first.
         </li>
         <li
           :for={item <- @analysis.missing}
           id={"gap-#{item.skill.id}"}
-          class="flex items-center justify-between gap-2 text-sm"
+          class="pop flex items-center justify-between gap-2 rounded-2xl border border-base-content/10 bg-base-100 px-3 py-2.5 text-sm"
         >
-          <span class="font-medium">{item.skill.name}</span>
-          <span class="flex items-center gap-2">
+          <span class="font-semibold">{item.skill.name}</span>
+          <span class="flex items-center gap-1.5">
             <.reason_badge reason={item.reason} />
             <button
               id={"gap-remove-#{item.skill.id}"}
               phx-click="gap_remove"
               phx-value-skill-id={item.skill.id}
-              class="text-base-content/40 hover:text-error"
+              class="grid size-6 place-items-center rounded-full text-base-content/35 hover:bg-error/10 hover:text-error"
               aria-label={"I don't need #{item.skill.name}"}
               title="I don't need this"
             >
-              <.icon name="hero-minus-circle" class="size-4" />
+              <.icon name="hero-minus-mini" class="size-4" />
             </button>
           </span>
         </li>
       </ul>
 
-      <details :if={@analysis.covered != []} id="gap-covered" class="mb-2 text-sm">
-        <summary class="cursor-pointer text-base-content/70">
-          Already covered ({length(@analysis.covered)})
-        </summary>
-        <p class="mt-1 text-base-content/70">
-          {Enum.map_join(@analysis.covered, ", ", & &1.skill.name)}
-        </p>
-      </details>
+      <div
+        :if={@analysis.covered != []}
+        id="gap-covered"
+        class="mb-3 flex flex-wrap items-center gap-1.5 text-sm"
+      >
+        <span class="mr-1 inline-flex items-center gap-1 font-semibold text-success">
+          <.icon name="hero-check-badge" class="size-4" /> Already covered:
+        </span>
+        <span
+          :for={item <- @analysis.covered}
+          class="rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium"
+        >
+          {item.skill.name}
+        </span>
+      </div>
 
-      <div :if={@analysis.removed != []} id="gap-removed" class="mb-3 text-sm">
-        <p class="text-base-content/70">Removed by you:</p>
+      <div :if={@analysis.removed != []} id="gap-removed" class="mb-3 flex flex-wrap gap-1.5 text-sm">
+        <span class="mr-1 text-base-content/60">Skipped by you:</span>
         <button
           :for={item <- @analysis.removed}
           id={"gap-restore-#{item.skill.id}"}
           phx-click="gap_restore"
           phx-value-skill-id={item.skill.id}
-          class="mr-1 mt-1 inline-flex items-center gap-1 rounded-full bg-base-200 px-2 py-0.5 line-through hover:no-underline"
+          class="rounded-full bg-base-content/5 px-2 py-0.5 text-xs line-through hover:no-underline"
           title="Put it back"
         >
           {item.skill.name}
@@ -967,13 +1422,18 @@ defmodule PathfinderWeb.ProfileLive.Show do
           name="gap[skill_id]"
           value=""
           type="select"
-          prompt="Add a skill to learn…"
+          prompt="+ Add something else you want to learn"
           options={skill_options(Enum.map(@analysis.missing, & &1.skill.id))}
         />
       </.form>
     </.panel>
     """
   end
+
+  defp gap_subtitle(%{missing: []}), do: "Your goal decides what goes here."
+
+  defp gap_subtitle(%{missing: missing}),
+    do: "#{count_label(length(missing), "skill")} to learn. Tap − to skip one you don't need."
 
   attr :skill_id, :integer, required: true
   attr :step, :map, required: true
@@ -993,25 +1453,30 @@ defmodule PathfinderWeb.ProfileLive.Show do
     <aside
       id="step-detail"
       class={[
-        "z-10 overflow-y-auto rounded-xl border border-base-300 bg-base-100 p-4 shadow-2xl",
+        "rise z-10 overflow-y-auto rounded-3xl border border-base-content/10 bg-base-100 p-5 shadow-2xl",
         @class
       ]}
     >
-      <div class="mb-2 flex items-start justify-between gap-2">
+      <div class="mb-3 flex items-start justify-between gap-2">
         <div>
-          <p :if={@step} class="text-xs uppercase tracking-wide text-base-content/60">
+          <p :if={@step} class="text-xs font-bold uppercase tracking-widest text-primary">
             Step {@step.position}
           </p>
-          <h3 class="text-lg font-bold">{@skill.name}</h3>
+          <h3 class="text-xl font-extrabold tracking-tight">{@skill.name}</h3>
         </div>
-        <button id="close-step" phx-click="close_step" class="btn btn-ghost btn-xs" aria-label="Close">
-          <.icon name="hero-x-mark" class="size-4" />
+        <button
+          id="close-step"
+          phx-click="close_step"
+          class="btn btn-ghost btn-circle btn-sm"
+          aria-label="Close"
+        >
+          <.icon name="hero-x-mark" class="size-5" />
         </button>
       </div>
 
-      <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
         <.reason_badge :if={@step} reason={@step.reason} />
-        <span :if={@skill.parent_id} class="text-base-content/70">
+        <span :if={@skill.parent_id} class="text-base-content/60">
           Needs {SkillGraph.get(@skill.parent_id).name}
         </span>
       </div>
@@ -1019,25 +1484,24 @@ defmodule PathfinderWeb.ProfileLive.Show do
       <div
         :if={@transfers != []}
         id="transfer-hint"
-        class="mb-3 space-y-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-950"
+        class="mb-4 space-y-2 rounded-2xl bg-sky-50 p-4 text-sm text-sky-950"
       >
-        <p class="font-semibold">
-          Builds on {Enum.map_join(@transfers, " and ", & &1.name)}
+        <p class="flex items-center gap-1.5 font-bold">
+          <.icon name="hero-bolt" class="size-4 text-sky-600" />
+          Head start: you know {Enum.map_join(@transfers, " and ", & &1.name)}
         </p>
-        <p :if={@advice == nil} class="flex items-center gap-2 text-blue-900/70">
-          <span class="loading loading-dots loading-xs"></span> Working out what carries over…
-        </p>
+        <.thinking :if={@advice == nil} label="Working out what carries over…" />
         <div :if={@advice} class="space-y-2">
           <.source_badge id="advice-source" result={@advice} />
           <p>{@advice.value.summary}</p>
           <div :if={@advice.value.carries_over != []}>
-            <p class="text-xs font-semibold uppercase tracking-wide text-blue-900/70">
+            <p class="text-xs font-bold uppercase tracking-wide text-sky-800/70">
               Skim, you know this
             </p>
             <p>{Enum.join(@advice.value.carries_over, " · ")}</p>
           </div>
           <div :if={@advice.value.new_here != []}>
-            <p class="text-xs font-semibold uppercase tracking-wide text-blue-900/70">
+            <p class="text-xs font-bold uppercase tracking-wide text-sky-800/70">
               Focus, this is new
             </p>
             <p>{Enum.join(@advice.value.new_here, " · ")}</p>
@@ -1045,45 +1509,49 @@ defmodule PathfinderWeb.ProfileLive.Show do
         </div>
       </div>
 
-      <div :if={@coaching == nil} class="flex items-center gap-2 text-sm text-base-content/70">
-        <span class="loading loading-dots loading-sm"></span> Planning your sessions…
-      </div>
+      <.thinking :if={@coaching == nil} label="Splitting this step into 20-minute sessions…" />
 
       <div :if={@coaching} class="space-y-3">
-        <.source_badge id="coaching-source" result={@coaching} />
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-sm font-bold">Sessions</p>
+          <.source_badge id="coaching-source" result={@coaching} />
+        </div>
         <ol id="sessions" class="space-y-2">
           <li
             :for={session <- @coaching.sessions}
             id={"session-#{session.id}"}
             class={[
-              "rounded-lg p-3",
-              session.completed_at && "bg-emerald-50/70 text-base-content/60",
-              !session.completed_at && "bg-base-200/60"
+              "rounded-2xl border p-3 transition",
+              session.completed_at && "border-transparent bg-success/10 text-base-content/60",
+              !session.completed_at && "border-base-content/10 bg-base-100"
             ]}
           >
-            <p class="flex items-center justify-between gap-2 text-sm font-semibold">
+            <p class="flex items-center justify-between gap-2 text-sm font-bold">
               <span>{session.position}. {session.title}</span>
-              <span class="flex items-center gap-2">
-                <span class="text-base-content/60">{session.minutes} min</span>
+              <span class="flex shrink-0 items-center gap-2">
+                <span class="text-xs font-medium text-base-content/50">{session.minutes} min</span>
                 <button
                   :if={!session.completed_at}
                   id={"complete-session-#{session.id}"}
                   phx-click="complete_session"
                   phx-value-session-id={session.id}
                   phx-value-skill-id={session.skill_id}
-                  class="btn btn-xs btn-outline btn-success"
+                  class="btn btn-xs btn-success btn-outline rounded-full"
                 >
-                  Done
+                  Mark done
                 </button>
                 <.icon
                   :if={session.completed_at}
                   name="hero-check-circle-solid"
-                  class="size-5 text-success"
+                  class="pop size-5 text-success"
                 />
               </span>
             </p>
             <p class="mt-1 text-sm">{session.task}</p>
-            <p class="mt-1 text-sm italic text-base-content/70">Check: {session.self_check}</p>
+            <p class="mt-1.5 flex gap-1.5 text-sm text-base-content/60">
+              <.icon name="hero-question-mark-circle" class="mt-0.5 size-4 shrink-0" />
+              {session.self_check}
+            </p>
           </li>
         </ol>
       </div>
@@ -1093,12 +1561,15 @@ defmodule PathfinderWeb.ProfileLive.Show do
         id="complete-step"
         phx-click="complete_step"
         phx-value-step-id={@step.id}
-        class="btn btn-success mt-4 w-full"
+        class="btn btn-success mt-4 w-full rounded-2xl"
       >
-        <.icon name="hero-check" class="size-4" /> Mark step done
+        <.icon name="hero-trophy" class="size-4" /> I've learned this step
       </button>
-      <p :if={@step && @step.status == :done} class="mt-4 text-center text-sm text-success">
-        Done. Nice work.
+      <p
+        :if={@step && @step.status == :done}
+        class="mt-4 flex items-center justify-center gap-1.5 text-sm font-semibold text-success"
+      >
+        <.icon name="hero-check-badge-solid" class="size-5" /> Done. Nice work.
       </p>
     </aside>
     """

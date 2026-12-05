@@ -34,11 +34,16 @@ defmodule PathfinderWeb.ProfileLiveTest do
     {:ok, profile} = Profiles.create_profile(%{name: "Ada"})
     {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
 
-    view
-    |> form("#skill-form", skill: %{skill_id: @javascript, level: 4, years: 3})
-    |> render_submit()
+    assert has_element?(view, "#setup-skills")
+
+    view |> form("#skill-form", skill: %{query: "javasc"}) |> render_change()
+    view |> element("#pick-skill-#{@javascript}") |> render_click()
+    view |> form("#skill-form", skill: %{level: 4, years: 3}) |> render_submit()
 
     assert has_element?(view, "#skill-#{@javascript}")
+
+    view |> element("#setup-next") |> render_click()
+    assert has_element?(view, "#setup-goal")
 
     expect(Mock, :complete, fn %{feature: :interpret_goal} ->
       {:ok, %{"kind" => "project", "target_ids" => [@nextjs], "rationale" => "Next.js fits."}}
@@ -60,6 +65,7 @@ defmodule PathfinderWeb.ProfileLiveTest do
     assert has_element?(view, "#gap-#{@nextjs}", "Goal")
 
     view |> element("#plan-path") |> render_click()
+    assert has_element?(view, "#dashboard")
     view |> element("#view-list") |> render_click()
 
     assert has_element?(view, "#steps li", "Node.js")
@@ -79,6 +85,7 @@ defmodule PathfinderWeb.ProfileLiveTest do
     view |> element("#complete-step") |> render_click()
     assert has_element?(view, "#progress-summary", "1 of 2 steps done")
 
+    view |> element("#open-editor") |> render_click()
     view |> element("#remove-target-#{@nextjs}") |> render_click()
 
     view

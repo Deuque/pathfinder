@@ -26,16 +26,17 @@ import {hooks as colocatedHooks} from "phoenix-colocated/pathfinder"
 import topbar from "../vendor/topbar"
 import SkillMap from "./hooks/skill_map"
 import StepSorter from "./hooks/step_sorter"
+import Confetti from "./hooks/confetti"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, SkillMap, StepSorter},
+  hooks: {...colocatedHooks, SkillMap, StepSorter, Confetti},
 })
 
 // Show progress bar on live navigation and form submits
-topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
+topbar.config({barColors: {0: "#6366f1", 1: "#ec4899"}, shadowColor: "rgba(0, 0, 0, .3)"})
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 

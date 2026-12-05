@@ -801,6 +801,14 @@ defmodule PathfinderWeb.ProfileLive.Show do
             >
             </div>
             <.legend />
+            <button
+              id="reorder-from-map"
+              phx-click="set_view"
+              phx-value-view="list"
+              class="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-white/20"
+            >
+              <.icon name="hero-arrows-up-down-mini" class="size-4" /> Change the order
+            </button>
           </div>
 
           <div class={["space-y-4", @view != "list" && "hidden"]}>

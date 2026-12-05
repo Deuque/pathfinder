@@ -112,7 +112,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** recompute from today. Sessions are saved per profile and skill (so they survive re-plans like finished steps do); a pure `Schedule.build/2` assigns dates, adds a recap after any missed day and caps the next session at 15 minutes after 3 or more.
 - **Why:** a backlog punishes the user for a break, which is when they're most likely to quit. Pure function, so every rule is a one-line test. `?today=YYYY-MM-DD` simulates time for the demo. Trade-off: no hard deadlines.
 - **Agent's role:** missed days were in my original design; the agent proposed the slide-forward rule and the recap/shorter-session details and implemented them.
-- **Commits:** `000379f`
+- **Commits:** `000379f`, `affc9da` (a learned step's open sessions stayed on the Today card)
 - **Looking back:**
 
 ### D7. A guided first run, then a dashboard built around "today"
@@ -148,7 +148,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** the road. Stops are numbered (✓ when done), the next one pulses and its road segment flows; goal skills get a gold ring; step-to-step prerequisite lines are hidden (the road already respects them) and show on hover; a night-map board in the app's colours. Same server events, so reveal, re-plan and reorder needed no changes.
 - **Why:** a newcomer should see "where am I, what's next, how far to go" at a glance; that's the route, not the dependency tree. Trade-off: the dependency structure is less visible (hover and the list view still show it).
 - **Agent's role:** I said the map design could be better; the agent proposed the route map, built it, and checked reveal, completion and re-plan in the browser (which also exposed the D6 schedule bug fixed alongside).
-- **Commits:**
+- **Commits:** `57842c7`
 - **Looking back:**
 
 ## Anything else

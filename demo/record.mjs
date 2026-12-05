@@ -46,13 +46,12 @@ let profileUrl
 const scenes = [
   {
     label: "Pathfinder · a personal learning path",
-    say: "Meet Pathfinder. You tell it what you can already do, and where you want to go. It maps the way there, one twenty-minute task a day.",
+    say: "Meet Pathfinder. Tell it what you know and where you're going, and it maps the way, twenty minutes a day.",
+    hold: 0.3,
     run: async (page) => {
       await go(page, APP)
-      await cue(page, "You tell it")
+      await cue(page, "it maps the way")
       await hover(page, page.locator("#profile-form input"))
-      await cue(page, "It maps the way")
-      await hover(page, page.locator("#create-profile"))
     },
   },
   {
@@ -96,12 +95,11 @@ const scenes = [
     say: "Now the goal, in plain words. The AI turns it into target skills, again, only from the graph.",
     run: async (page) => {
       await click(page, page.locator("#setup-next"))
-      await type(page, page.locator("#goal-text"), "Backend developer at a fintech, building Java and Spring Boot services")
+      await type(page, page.locator("#goal-text"), "Backend developer at a fintech, building REST APIs with Java and Spring Boot")
       await click(page, page.locator("#interpret-goal"))
       await page.waitForSelector("#interpretation", {timeout: 60_000})
       await page.locator("#interpretation").scrollIntoViewIfNeeded()
       await hover(page, page.locator("#interpretation"))
-      await page.waitForTimeout(2000)
     },
   },
   {
@@ -126,7 +124,7 @@ const scenes = [
       await click(page, page.locator("#plan-path"))
       await page.waitForSelector("#dashboard")
       await page.locator("#skill-map").scrollIntoViewIfNeeded()
-      await page.waitForTimeout(5000)
+      await page.waitForTimeout(3000)
     },
   },
   {
@@ -166,15 +164,15 @@ const scenes = [
       await cue(page, "Alex drops")
       const unwanted = page
         .locator("#editor #gap-missing > li")
-        .filter({hasNotText: /Java|Spring Boot|SQL/})
-        .last()
+        .filter({hasText: "REST API"})
         .locator("[id^='gap-remove-']")
       await click(page, unwanted)
       await cue(page, "The path is re-planned")
       await click(page, page.locator("#close-editor"))
       await page.waitForSelector("#what-changed")
-      await cue(page, "a short note")
-      await hover(page, page.locator("#what-changed"))
+      await cue(page, "a short note", 0.6)
+      await caption(page, "REST API is gone, and so is API, which only it needed")
+      await spotlight(page, page.locator("#what-changed"), 3000)
     },
   },
   {
@@ -184,7 +182,7 @@ const scenes = [
       await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
       await click(page, page.locator("button[data-phx-theme='dark']"))
       await page.addInitScript(() => localStorage.setItem("phx:theme", "dark"))
-      await page.waitForTimeout(1200)
+      await page.waitForTimeout(600)
     },
     say: "Life gets busy. Say Alex disappears for four days. Nothing goes overdue. The plan slides forward, starts with a quick recap, and eases back in with a shorter session.",
     run: async (page) => {
@@ -200,7 +198,7 @@ const scenes = [
   {
     label: "Reorder: Spring Boot moved before Java, which it needs",
     say: "Disagree with the order? Move a step. If that breaks a prerequisite, the coach pushes back, and explains why.",
-    hold: 4,
+    hold: 2.5,
     run: async (page) => {
       await page.locator("#skill-map").scrollIntoViewIfNeeded()
       await click(page, page.locator("#reorder-from-map"))
@@ -215,7 +213,7 @@ const scenes = [
     },
   },
   {
-    label: "The AI switched off on purpose (LLM_MODE=fail)",
+    label: "Back to today, with the AI switched off on purpose (LLM_MODE=fail)",
     say: "Now, what if the AI fails? This is the same app, with every AI call forced to fail. Ask for suggestions, and simple rules step in. The screen says so, and nothing breaks.",
     run: async (page) => {
       await go(page, profileUrl.replace(APP, RULES))
@@ -237,11 +235,15 @@ const scenes = [
     },
   },
   {
-    label: "Every AI call has a rules fallback",
-    say: "Timeouts, bad answers, and outages all land here, after one retry. And if failures keep coming, a circuit breaker pauses the AI for a minute.",
+    label: "Session planning falls back to rules too",
+    say: "A timeout, an invalid answer that fails its one retry, a missing API key, or repeated failures that trip the circuit breaker: each one ends on rules like these, never on an error.",
     run: async (page) => {
-      await cue(page, "a circuit breaker")
       await click(page, page.locator("#close-editor"))
+      await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
+      await click(page, page.locator("#plan-sessions"))
+      await page.waitForSelector("#coaching-source")
+      await cue(page, "each one ends on rules", 0.6)
+      await spotlight(page, page.locator("#sessions").locator("xpath=.."), 3000)
     },
   },
   {
@@ -370,7 +372,7 @@ async function click(page, locator) {
 
 async function type(page, locator, text) {
   await click(page, locator)
-  await locator.pressSequentially(text, {delay: 45})
+  await locator.pressSequentially(text, {delay: 25})
 }
 
 async function speak(text) {
@@ -568,7 +570,7 @@ async function main() {
     console.log(`scene ${i + 1}/${scenes.length} at ${at.toFixed(1)}s`)
     if (page.url() !== "about:blank") await caption(page)
     await scene.run(page)
-    const left = at + lines[i].length + (scene.hold || 1.2) - (Date.now() - start) / 1000
+    const left = at + lines[i].length + (scene.hold ?? 0.7) - (Date.now() - start) / 1000
     if (left > 0) await page.waitForTimeout(left * 1000)
   }
 

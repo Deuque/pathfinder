@@ -112,7 +112,7 @@ const scenes = [
       await cue(page, "plus anything")
       await hover(page, page.locator("#gap-missing li").filter({hasText: "Prerequisite"}).first())
       await cue(page, "already knows")
-      await hover(page, page.locator("#gap-covered"))
+      if (await page.locator("#gap-covered").count()) await hover(page, page.locator("#gap-covered"))
       await cue(page, "can be skipped")
       await hover(page, page.locator("[id^='gap-remove-']").last())
     },

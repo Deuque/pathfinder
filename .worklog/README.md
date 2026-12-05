@@ -10,15 +10,7 @@ Every decision must be traceable in your commits. Follow these three rules:
 
 1. **Give each decision an ID**: `D1`, `D2`, `D3`, and so on, in the order you make them.
 2. **Log it when you make it.** Add the entry to this file in the same commit as the first code that carries the decision out, or in an earlier commit. Don't write the log at the end.
-3. **Tag every commit that carries the decision out** with a trailer on the last line of the commit message:
-
-   ```
-   Add retry wrapper for outbound HTTP calls
-
-   Decision: D4
-   ```
-
-   A commit that carries out more than one decision gets one trailer line per decision.
+3. **Tag every commit that carries the decision out** with a trailer on the last line of the commit message, such as `Decision: D4`. A commit that carries out more than one decision gets one trailer line per decision.
 
 Don't squash, rebase or force-push your history, because that removes the link between this log and your code.
 
@@ -184,6 +176,18 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** the second. Prerequisites come only from targets and added skills that aren't removed; one a kept target still needs stays; a removed skill stays listed so it can be restored.
 - **Why:** removals are saved across goal changes, so the patch would have kept stale removals on screen forever. A re-plan now reports the orphan as dropped too.
 - **Agent's role:** reviewed the patch, kept its tests, changed the removed-list rule, added tests for the stale removal and the "What changed" note.
+- **Commits:** `0114c35`
+- **Looking back:** the test that locked the old behaviour in was written by the agent from the spec, so the spec was wrong too: review user-facing outcomes, not just rules.
+
+### D13. Cap a skill the evidence says was only "tried"
+
+- **When:** day 2
+- **Area:** agent feature
+- **Context:** from a pasted CV, "have tried Docker" came back as level 3; the prompt says 2 = tried it, and Gemini Flash-Lite ignored it.
+- **Options considered:** better prompt only; prompt plus a rule on the validated answer.
+- **Choice:** both: worked examples in the prompt ("have tried Docker" → 2, "use Git every day" → 4), and evidence saying "tried", "played with", "experimented" or "dabbled" caps the level at 2.
+- **Why:** a small model can ignore a scale but can't get past a check after it. The user still reviews every level.
+- **Agent's role:** wrote both and a test; the fix came from an outside review.
 - **Commits:**
 - **Looking back:**
 

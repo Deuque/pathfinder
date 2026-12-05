@@ -52,6 +52,22 @@ defmodule Pathfinder.Agent.SkillExtractorTest do
     assert result.value == [%{skill_id: 7, level: 5, years: 5, evidence: "5 years of React apps"}]
   end
 
+  test "a skill the evidence says was only tried is capped at level 2" do
+    expect(Mock, :complete, fn %{feature: :extract_skills} ->
+      {:ok,
+       %{
+         "skills" => [
+           %{"skill_id" => 13, "level" => 3, "years" => 0, "evidence" => "Has tried Docker"},
+           %{"skill_id" => 7, "level" => 4, "years" => 3, "evidence" => "Uses it every day"}
+         ]
+       }}
+    end)
+
+    result = SkillExtractor.from_text("I have tried Docker and use JavaScript every day.")
+
+    assert Enum.map(result.value, &{&1.skill_id, &1.level}) == [{13, 2}, {7, 4}]
+  end
+
   test "falls back to skill names in the text when the model is unavailable" do
     expect(Mock, :complete, fn _ -> {:error, :no_api_key} end)
 

@@ -27,6 +27,9 @@ defmodule Scrub do
   @removed "[removed: context about the author's workspace outside this project]"
 
   @replacements [
+    {~r/AIza[0-9A-Za-z_-]{30,}/, "[api key]"},
+    {~r/sk-ant-[0-9A-Za-z_-]{20,}/, "[api key]"},
+    {~r/gh[pousr]_[0-9A-Za-z]{30,}/, "[api key]"},
     {~r/[\w.+-]+@[\w-]+\.[\w.-]+/, "[email]"},
     {~r/((?:account|organization)Uuid[\\"]*:[\\"]*)[0-9a-f-]{36}/, "\\1[id]"},
     {~r{/(private/)?var/folders/[^\s"'`)]+}, "<tmp>"},

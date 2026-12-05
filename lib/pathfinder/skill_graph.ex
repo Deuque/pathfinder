@@ -65,6 +65,24 @@ defmodule Pathfinder.SkillGraph do
     end
   end
 
+  @doc "Skills named in the text as whole words. \"Vue\" also finds Vue.js."
+  @spec mentioned_in(String.t()) :: [Skill.t()]
+  def mentioned_in(text) do
+    text = String.downcase(text)
+    Enum.filter(all(), &mentions?(text, &1.name))
+  end
+
+  @spec get_by_name(String.t()) :: Skill.t() | nil
+  def get_by_name(name), do: Enum.find(all(), &(&1.name == name))
+
+  defp mentions?(text, name) do
+    name = String.downcase(name)
+
+    [name, String.replace_suffix(name, ".js", "")]
+    |> Enum.uniq()
+    |> Enum.any?(&Regex.match?(~r/(?<![a-z0-9])#{Regex.escape(&1)}(?![a-z0-9])/, text))
+  end
+
   defp to_skill(%{"id" => id, "name" => name, "parent_id" => parent_id}),
     do: %Skill{id: id, name: name, parent_id: parent_id}
 

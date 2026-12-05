@@ -151,5 +151,17 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `57842c7`
 - **Looking back:**
 
+### D10. Import known skills from GitHub or a CV, reviewed before saving
+
+- **When:** day 1
+- **Area:** agent setup
+- **Context:** searching skills one by one is the slowest part of setup. I asked for GitHub and LinkedIn links.
+- **Options considered:** GitHub's public API; LinkedIn (no public API, profiles behind login, scraping breaks its terms); pasted CV or LinkedIn text.
+- **Choice:** GitHub username or link (public non-fork repos: main language, topics, description, last push) and pasted CV text, both through a new `SkillExtractor` agent feature. It returns skills with a level and the evidence; ids are constrained to the graph like every other feature. The user ticks and adjusts each one before anything is saved. Rules fallback: repo languages mapped to skills (more repos, higher level) plus topic and text name matches. Built as a LiveComponent so the profile page doesn't grow further.
+- **Why:** the AI proposes, the user decides; a wrong guess costs one untick. Trade-off: no LinkedIn link, and unauthenticated GitHub calls are limited to 60 an hour per IP.
+- **Agent's role:** I asked for GitHub and LinkedIn; the agent explained why LinkedIn links can't work, proposed the pasted-text alternative and the review step, built it, and tried both paths in the browser with Gemini.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

@@ -62,7 +62,7 @@ defmodule Pathfinder.Agent.GoalInterpreter do
   @spec rules(String.t()) :: map()
   def rules(text) do
     text = String.downcase(text)
-    named = for skill <- SkillGraph.all(), mentions?(text, skill.name), do: skill.id
+    named = Enum.map(SkillGraph.mentioned_in(text), & &1.id)
     by_role = role_skill_ids(text)
     ids = Enum.uniq(named ++ by_role)
 
@@ -75,7 +75,7 @@ defmodule Pathfinder.Agent.GoalInterpreter do
 
   defp role_skill_ids(text) do
     for {pattern, names} <- @role_skills, text =~ pattern, name <- names do
-      Enum.find(SkillGraph.all(), &(&1.name == name)).id
+      SkillGraph.get_by_name(name).id
     end
   end
 
@@ -88,14 +88,6 @@ defmodule Pathfinder.Agent.GoalInterpreter do
   defp rules_rationale(_named, _by_role),
     do:
       "A typical starting set for the kind of role your goal describes. Remove any you don't want."
-
-  defp mentions?(text, name) do
-    name = String.downcase(name)
-
-    [name, String.replace_suffix(name, ".js", "")]
-    |> Enum.uniq()
-    |> Enum.any?(&Regex.match?(~r/(?<![a-z0-9])#{Regex.escape(&1)}(?![a-z0-9])/, text))
-  end
 
   defp guess_kind(text) do
     cond do

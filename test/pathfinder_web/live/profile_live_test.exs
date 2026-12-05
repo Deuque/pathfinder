@@ -30,6 +30,33 @@ defmodule PathfinderWeb.ProfileLiveTest do
              view |> form("#profile-form", profile: %{name: "Ada"}) |> render_submit()
   end
 
+  test "skills pasted from a CV are suggested, reviewed and added", %{conn: conn} do
+    expect(Mock, :complete, fn %{feature: :extract_skills} -> {:error, :no_api_key} end)
+    {:ok, profile} = Profiles.create_profile(%{name: "Ada"})
+    {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
+
+    view |> element("#import-tab-cv") |> render_click()
+
+    view
+    |> form("#cv-import-form", cv: %{text: "Three years of Docker and Node.js at a startup."})
+    |> render_submit()
+
+    assert render_async(view) =~ "Named in your text"
+    assert has_element?(view, "#suggested-#{@docker}")
+
+    view
+    |> element("#import-review")
+    |> render_submit(%{
+      review: %{
+        picks: %{"#{@docker}" => "true", "#{@nodejs}" => "false"},
+        levels: %{"#{@docker}" => "4", "#{@nodejs}" => "3"}
+      }
+    })
+
+    assert has_element?(view, "#skill-#{@docker}")
+    refute has_element?(view, "#skill-#{@nodejs}")
+  end
+
   test "profile → goal → gap → path → step → done → re-plan", %{conn: conn} do
     {:ok, profile} = Profiles.create_profile(%{name: "Ada"})
     {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")

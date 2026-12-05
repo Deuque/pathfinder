@@ -335,6 +335,24 @@ defmodule PathfinderWeb.ProfileLive.Show do
     {:noreply, push_event(socket, "map:reveal", %{batch: batch})}
   end
 
+  def handle_info({:import_skills, []}, socket), do: {:noreply, socket}
+
+  def handle_info({:import_skills, picked}, socket) do
+    profile =
+      Enum.reduce(picked, socket.assigns.profile, fn {skill_id, level}, profile ->
+        {:ok, profile} = Profiles.put_skill(profile, %{skill_id: skill_id, level: level})
+        profile
+      end)
+
+    {:noreply,
+     socket
+     |> put_flash(
+       :info,
+       "Added #{length(picked)} skill#{if length(picked) == 1, do: "", else: "s"}."
+     )
+     |> apply_change(profile, "Skills imported")}
+  end
+
   def handle_info(:reveal_done, socket),
     do: {:noreply, push_event(socket, "map:sync", %{batches: socket.assigns.batches})}
 
@@ -1119,8 +1137,19 @@ defmodule PathfinderWeb.ProfileLive.Show do
       id="skills-panel"
       title="What do you already know?"
       icon="hero-academic-cap"
-      subtitle="Search a skill, say how well you know it. 'Use it' or better counts as known."
+      subtitle="Let us fill it in from GitHub or your CV, or add skills one by one. 'Use it' or better counts as known."
     >
+      <.live_component
+        module={PathfinderWeb.ProfileLive.SkillImport}
+        id="skill-import"
+        known={Map.new(@profile.skills, &{&1.skill_id, &1.level})}
+      />
+
+      <p class="my-4 flex items-center gap-3 text-xs font-medium uppercase tracking-wider text-base-content/40">
+        <span class="h-px flex-1 bg-base-content/10"></span>
+        or add them one by one <span class="h-px flex-1 bg-base-content/10"></span>
+      </p>
+
       <.form
         for={%{}}
         as={:skill}

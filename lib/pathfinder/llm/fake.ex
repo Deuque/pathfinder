@@ -6,7 +6,7 @@ defmodule Pathfinder.LLM.Fake do
 
   @behaviour Pathfinder.LLM
 
-  alias Pathfinder.Agent.{GoalInterpreter, StepCoach}
+  alias Pathfinder.Agent.{GoalInterpreter, SkillExtractor, StepCoach}
 
   @impl true
   def complete(%{feature: :interpret_goal, input: %{text: text}}) do
@@ -50,5 +50,18 @@ defmodule Pathfinder.LLM.Fake do
        "carries_over" => ["core concepts"],
        "new_here" => ["#{skill.name}-specific tooling"]
      }}
+  end
+
+  def complete(%{feature: :extract_skills, input: %{prompt: prompt}}) do
+    skills =
+      for suggestion <- SkillExtractor.text_rules(prompt) do
+        %{
+          "skill_id" => suggestion.skill_id,
+          "level" => suggestion.level,
+          "evidence" => "[fake AI] " <> suggestion.evidence
+        }
+      end
+
+    {:ok, %{"skills" => skills}}
   end
 end

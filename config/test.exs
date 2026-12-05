@@ -42,3 +42,5 @@ config :pathfinder, Pathfinder.LLM.Ollama, req_options: [plug: {Req.Test, Pathfi
 config :pathfinder, Pathfinder.LLM.Gemini,
   api_key: "test-not-a-real-key",
   req_options: [plug: {Req.Test, Pathfinder.LLM.Gemini}]
+
+config :pathfinder, Pathfinder.GitHub, req_options: [plug: {Req.Test, Pathfinder.GitHub}]

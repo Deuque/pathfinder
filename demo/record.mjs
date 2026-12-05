@@ -8,11 +8,16 @@
 //
 //   node record.mjs            record the video
 //   node record.mjs --sample   only read the first lines aloud, to compare voices
+//   node record.mjs --narrate  only read every line aloud, then stop
+//
+// Spoken lines are kept in demo/voice/, keyed by engine, voice and text, so a
+// re-take reuses them: Gemini needs its key only when a line is new.
 //
 // Output in demo/out/: pathfinder-demo.mp4 and pathfinder-demo.srt (captions).
 
 import {chromium} from "playwright"
 import {execFileSync} from "node:child_process"
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 
@@ -23,6 +28,8 @@ const VOICE = process.env.VOICE || {kokoro: "af_heart", gemini: "Aoede", say: "S
 const HERE = path.dirname(new URL(import.meta.url).pathname)
 const OUT = path.join(HERE, "out")
 const SAMPLE = process.argv.includes("--sample")
+const NARRATE = process.argv.includes("--narrate")
+const VOICE_DIR = path.join(HERE, "voice", `${TTS}-${VOICE}`)
 const SIZE = {width: 1440, height: 900}
 
 const CV = `Junior developer, 2 years. Built internal tools with JavaScript and Node.js, \
@@ -246,7 +253,12 @@ async function type(page, locator, text) {
   await locator.pressSequentially(text, {delay: 45})
 }
 
-async function speak(text, file) {
+async function speak(text) {
+  fs.mkdirSync(VOICE_DIR, {recursive: true})
+  const hash = crypto.createHash("sha1").update(text).digest("hex").slice(0, 12)
+  const file = path.join(VOICE_DIR, hash)
+  if (fs.existsSync(`${file}.wav`)) return `${file}.wav`
+
   if (TTS === "say") {
     execFileSync("say", ["-v", VOICE, "-r", "178", "-o", `${file}.aiff`, text])
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${file}.aiff`, `${file}.wav`])
@@ -329,14 +341,19 @@ function srtTime(s) {
 }
 
 async function main() {
-  if (!SAMPLE) fs.rmSync(OUT, {recursive: true, force: true})
+  if (!SAMPLE && !NARRATE) fs.rmSync(OUT, {recursive: true, force: true})
   fs.mkdirSync(OUT, {recursive: true})
 
   const lines = []
   for (const [i, scene] of scenes.slice(0, SAMPLE ? 3 : scenes.length).entries()) {
-    const file = await speak(scene.say, path.join(OUT, `line-${i}`))
+    const file = await speak(scene.say)
     lines.push({file, length: seconds(file)})
     console.log(`narration ${i + 1}: ${lines[i].length.toFixed(1)} s`)
+  }
+
+  if (NARRATE) {
+    console.log(`all ${lines.length} lines are in ${VOICE_DIR}`)
+    return
   }
 
   if (SAMPLE) {

@@ -46,3 +46,4 @@ npm-debug.log
 /demo/.venv/
 /demo/models/
 .DS_Store
+/demo/voice/

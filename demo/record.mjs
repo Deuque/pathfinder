@@ -261,6 +261,8 @@ let start = 0
 
 // Waits until the narration nearly reaches `phrase` (estimated by its position in
 // the line), leaving `lead` seconds for the cursor to get there first.
+const VOICE_DELAY = 0.8
+
 async function cue(page, phrase, lead = 1.2) {
   const index = current.text.indexOf(phrase)
   if (index < 0) throw new Error(`"${phrase}" is not in: ${current.text}`)
@@ -577,7 +579,7 @@ async function main() {
   const video = frameList(frames, start, end)
 
   const inputs = cues.flatMap((cue) => ["-i", cue.file])
-  const delays = cues.map((cue, i) => `[${i + 1}:a]adelay=${Math.round(cue.at * 1000)}:all=1[a${i}]`)
+  const delays = cues.map((cue, i) => `[${i + 1}:a]adelay=${Math.round((cue.at + VOICE_DELAY) * 1000)}:all=1[a${i}]`)
   const mix = `${cues.map((_, i) => `[a${i}]`).join("")}amix=inputs=${cues.length}:normalize=0[voice]`
   const mp4 = path.join(OUT, "pathfinder-demo.mp4")
 
@@ -591,7 +593,7 @@ async function main() {
   ])
 
   const srt = cues
-    .map((cue, i) => `${i + 1}\n${srtTime(cue.at)} --> ${srtTime(cue.at + cue.length)}\n${cue.text}\n`)
+    .map((cue, i) => `${i + 1}\n${srtTime(cue.at + VOICE_DELAY)} --> ${srtTime(cue.at + VOICE_DELAY + cue.length)}\n${cue.text}\n`)
     .join("\n")
   fs.writeFileSync(path.join(OUT, "pathfinder-demo.srt"), srt)
 

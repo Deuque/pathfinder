@@ -193,8 +193,8 @@ const scenes = [
       const later = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10)
       await go(page, `${profileUrl}?today=${later}`)
       await page.waitForSelector("#recap")
-      await cue(page, "starts with a quick recap")
-      await hover(page, page.locator("#recap"))
+      await cue(page, "starts with a quick recap", 0.3)
+      await spotlight(page, page.locator("#recap"), 3000)
     },
   },
   {
@@ -209,8 +209,9 @@ const scenes = [
       await dragStepUp(page)
       await page.waitForSelector("#debate p", {timeout: 60_000})
       await page.locator("#debate").scrollIntoViewIfNeeded()
-      await cue(page, "explains why")
-      await hover(page, page.locator("#debate p").last())
+      await cue(page, "the coach pushes back", 0.3)
+      await caption(page, "The coach says no: Spring Boot needs Java first")
+      await spotlight(page, page.locator("#debate"), 3500)
     },
   },
   {
@@ -227,9 +228,12 @@ const scenes = [
       await cue(page, "Ask for suggestions")
       await click(page, page.locator("#interpret-goal"))
       await page.waitForSelector("#interpretation-source")
-      await page.locator("#interpretation").scrollIntoViewIfNeeded()
-      await cue(page, "The screen says so")
-      await hover(page, page.locator("#interpretation-source"))
+      await cue(page, "simple rules step in", 0.3)
+      await caption(page, "No AI: built-in rules picked these skills instead")
+      await spotlight(page, page.locator("#draft-targets"), 2600)
+      await cue(page, "The screen says so", 0.3)
+      await caption(page, "The \u201cRules\u201d label tells you the AI wasn't used")
+      await spotlight(page, page.locator("#interpretation-source"), 2600)
     },
   },
   {
@@ -255,13 +259,29 @@ const scenes = [
 let current = {at: 0, length: 0, text: "", label: ""}
 let start = 0
 
-// Waits until the narration reaches `phrase`, estimated by its position in the line.
-async function cue(page, phrase) {
+// Waits until the narration nearly reaches `phrase` (estimated by its position in
+// the line), leaving `lead` seconds for the cursor to get there first.
+async function cue(page, phrase, lead = 1.2) {
   const index = current.text.indexOf(phrase)
   if (index < 0) throw new Error(`"${phrase}" is not in: ${current.text}`)
-  const due = current.at + (index / current.text.length) * current.length
+  const due = current.at + (index / current.text.length) * current.length - lead
   const wait = due - (Date.now() - start) / 1000
   if (wait > 0) await page.waitForTimeout(wait * 1000)
+}
+
+// Dims the page around one element for a moment.
+async function spotlight(page, locator, ms = 2500) {
+  await locator.scrollIntoViewIfNeeded()
+  await locator.evaluate((el) => {
+    el.dataset.demoStyle = el.getAttribute("style") || ""
+    el.style.position = getComputedStyle(el).position === "static" ? "relative" : el.style.position
+    el.style.zIndex = "2147483000"
+    el.style.borderRadius = "12px"
+    el.style.transition = "box-shadow .35s"
+    el.style.boxShadow = "0 0 0 4px #ec4899, 0 0 0 100vmax rgba(8,8,24,.6)"
+  })
+  await page.waitForTimeout(ms)
+  await locator.evaluate((el) => el.setAttribute("style", el.dataset.demoStyle))
 }
 
 async function go(page, url) {
@@ -295,8 +315,9 @@ async function dragStepUp(page) {
   const from = await handle.boundingBox()
   const to = await above.boundingBox()
   await page.mouse.down()
-  await page.mouse.move(from.x + from.width / 2, to.y + 8, {steps: 40})
-  await page.waitForTimeout(500)
+  await page.mouse.move(from.x + from.width / 2, from.y - 10, {steps: 15})
+  await page.mouse.move(from.x + from.width / 2, to.y + 8, {steps: 60})
+  await page.waitForTimeout(700)
   await page.mouse.up()
 }
 
@@ -453,6 +474,43 @@ function cleanEdges(input, output) {
   return output
 }
 
+// Captures every repaint at full (retina) resolution through Chrome's screencast,
+// which is much sharper than Playwright's built-in video recording.
+async function screencast(context, page) {
+  const dir = path.join(OUT, "frames")
+  fs.mkdirSync(dir, {recursive: true})
+  const frames = []
+  const cdp = await context.newCDPSession(page)
+  cdp.on("Page.screencastFrame", ({data, metadata, sessionId}) => {
+    const file = path.join(dir, `${String(frames.length).padStart(6, "0")}.jpg`)
+    fs.writeFileSync(file, Buffer.from(data, "base64"))
+    frames.push({file, at: metadata.timestamp * 1000})
+    cdp.send("Page.screencastFrameAck", {sessionId}).catch(() => {})
+  })
+  await cdp.send("Page.startScreencast", {
+    format: "jpeg",
+    quality: 95,
+    maxWidth: SIZE.width * 2,
+    maxHeight: SIZE.height * 2,
+  })
+  return frames
+}
+
+// An ffmpeg concat list that shows each frame until the next one arrived.
+function frameList(frames, start, end) {
+  const shown = frames.filter((frame) => frame.at >= start)
+  const before = frames.filter((frame) => frame.at < start).at(-1)
+  if (before) shown.unshift({...before, at: start})
+  const lines = shown.flatMap((frame, i) => {
+    const next = i + 1 < shown.length ? shown[i + 1].at : end
+    return [`file '${frame.file}'`, `duration ${((next - frame.at) / 1000).toFixed(4)}`]
+  })
+  lines.push(`file '${shown.at(-1).file}'`)
+  const list = path.join(OUT, "frames.txt")
+  fs.writeFileSync(list, lines.join("\n"))
+  return list
+}
+
 function seconds(file) {
   return Number(
     execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file])
@@ -493,9 +551,10 @@ async function main() {
   }
 
   const browser = await chromium.launch()
-  const context = await browser.newContext({viewport: SIZE, recordVideo: {dir: OUT, size: SIZE}})
+  const context = await browser.newContext({viewport: SIZE, deviceScaleFactor: 2})
   await context.addInitScript(CURSOR)
   const page = await context.newPage()
+  const frames = await screencast(context, page)
   start = Date.now()
   const cues = []
 
@@ -512,9 +571,10 @@ async function main() {
   }
 
   await page.waitForTimeout(1000)
-  const video = await page.video().path()
+  const end = Date.now()
   await context.close()
   await browser.close()
+  const video = frameList(frames, start, end)
 
   const inputs = cues.flatMap((cue) => ["-i", cue.file])
   const delays = cues.map((cue, i) => `[${i + 1}:a]adelay=${Math.round(cue.at * 1000)}:all=1[a${i}]`)
@@ -522,10 +582,11 @@ async function main() {
   const mp4 = path.join(OUT, "pathfinder-demo.mp4")
 
   execFileSync("ffmpeg", [
-    "-y", "-loglevel", "error", "-i", video, ...inputs,
-    "-filter_complex", [...delays, mix].join(";"),
-    "-map", "0:v", "-map", "[voice]",
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
+    "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", video, ...inputs,
+    "-filter_complex", ["[0:v]fps=30,scale=2560:1600:flags=lanczos,format=yuv420p[video]", ...delays, mix].join(";"),
+    "-map", "[video]", "-map", "[voice]",
+    "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-tune", "stillimage",
+    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
     mp4,
   ])
 

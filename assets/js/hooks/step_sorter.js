@@ -6,6 +6,8 @@ export default {
       animation: 160,
       handle: "[data-drag-handle]",
       ghostClass: "opacity-40",
+      forceFallback: true,
+      fallbackClass: "step-dragging",
       onEnd: ({item, oldIndex, newIndex}) => {
         if (oldIndex === newIndex) return
         this.pushEvent("reorder", {step_id: Number(item.dataset.stepId), to: newIndex + 1})

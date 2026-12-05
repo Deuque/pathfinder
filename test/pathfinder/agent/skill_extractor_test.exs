@@ -40,8 +40,8 @@ defmodule Pathfinder.Agent.SkillExtractorTest do
       {:ok,
        %{
          "skills" => [
-           %{"skill_id" => 7, "level" => 9, "evidence" => "5 years of React apps"},
-           %{"skill_id" => 424_242, "level" => 3, "evidence" => "made up"}
+           %{"skill_id" => 7, "level" => 9, "years" => 5, "evidence" => "5 years of React apps"},
+           %{"skill_id" => 424_242, "level" => 3, "years" => 1, "evidence" => "made up"}
          ]
        }}
     end)
@@ -49,7 +49,7 @@ defmodule Pathfinder.Agent.SkillExtractorTest do
     result = SkillExtractor.from_text("Five years building React apps in JavaScript")
 
     assert result.source == :ai
-    assert result.value == [%{skill_id: 7, level: 5, evidence: "5 years of React apps"}]
+    assert result.value == [%{skill_id: 7, level: 5, years: 5, evidence: "5 years of React apps"}]
   end
 
   test "falls back to skill names in the text when the model is unavailable" do

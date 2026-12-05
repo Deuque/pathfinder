@@ -2,7 +2,7 @@ defmodule PathfinderWeb.ProfileLive.SkillImport do
   @moduledoc """
   "Fill this in for me": suggests known skills from a GitHub profile or pasted
   CV text. The user ticks and adjusts them; the chosen ones are sent to the
-  parent LiveView as `{:import_skills, [{skill_id, level}]}`.
+  parent LiveView as `{:import_skills, [%{skill_id, level, years}]}`.
   """
 
   use PathfinderWeb, :live_component
@@ -56,10 +56,11 @@ defmodule PathfinderWeb.ProfileLive.SkillImport do
   def handle_event("add", params, socket) do
     review = Map.get(params, "review", %{})
     levels = Map.get(review, "levels", %{})
+    years = Map.get(review, "years", %{})
 
     picked =
       for {id, "true"} <- Map.get(review, "picks", %{}) do
-        {String.to_integer(id), String.to_integer(levels[id])}
+        %{skill_id: String.to_integer(id), level: levels[id], years: years[id] || "0"}
       end
 
     send(self(), {:import_skills, picked})
@@ -219,6 +220,11 @@ defmodule PathfinderWeb.ProfileLive.SkillImport do
           >
             <input type="hidden" name={"review[picks][#{suggestion.skill_id}]"} value="false" />
             <input
+              type="hidden"
+              name={"review[years][#{suggestion.skill_id}]"}
+              value={suggestion.years}
+            />
+            <input
               type="checkbox"
               id={"pick-#{suggestion.skill_id}"}
               name={"review[picks][#{suggestion.skill_id}]"}
@@ -236,7 +242,12 @@ defmodule PathfinderWeb.ProfileLive.SkillImport do
                   already added
                 </span>
               </span>
-              <span class="block truncate text-xs text-base-content/55">{suggestion.evidence}</span>
+              <span class="block truncate text-xs text-base-content/55">
+                <span :if={suggestion.years > 0} class="font-semibold">
+                  {suggestion.years} yr{if suggestion.years > 1, do: "s"} ·
+                </span>
+                {suggestion.evidence}
+              </span>
             </label>
             <select
               name={"review[levels][#{suggestion.skill_id}]"}

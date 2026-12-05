@@ -58,6 +58,7 @@ defmodule Pathfinder.LLM.Fake do
         %{
           "skill_id" => suggestion.skill_id,
           "level" => suggestion.level,
+          "years" => suggestion.years,
           "evidence" => "[fake AI] " <> suggestion.evidence
         }
       end

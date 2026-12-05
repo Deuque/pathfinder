@@ -339,8 +339,8 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
   def handle_info({:import_skills, picked}, socket) do
     profile =
-      Enum.reduce(picked, socket.assigns.profile, fn {skill_id, level}, profile ->
-        {:ok, profile} = Profiles.put_skill(profile, %{skill_id: skill_id, level: level})
+      Enum.reduce(picked, socket.assigns.profile, fn attrs, profile ->
+        {:ok, profile} = Profiles.put_skill(profile, attrs)
         profile
       end)
 

@@ -49,11 +49,12 @@ defmodule PathfinderWeb.ProfileLiveTest do
     |> render_submit(%{
       review: %{
         picks: %{"#{@docker}" => "true", "#{@nodejs}" => "false"},
-        levels: %{"#{@docker}" => "4", "#{@nodejs}" => "3"}
+        levels: %{"#{@docker}" => "4", "#{@nodejs}" => "3"},
+        years: %{"#{@docker}" => "3", "#{@nodejs}" => "0"}
       }
     })
 
-    assert has_element?(view, "#skill-#{@docker}")
+    assert [%{skill_id: @docker, level: 4, years: 3}] = Profiles.get_profile!(profile.id).skills
     refute has_element?(view, "#skill-#{@nodejs}")
   end
 

@@ -172,7 +172,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** the script (`demo/record.mjs`). Each scene waits for its narration, a visible cursor shows the clicks, the failure scene runs against the same app started with `LLM_MODE=fail`, and it writes captions too. A re-take is one command, so it can be re-recorded after any change.
 - **Why:** repeatable takes and no human in the loop. The first takes caught real UX problems: banners never went away (now auto-dismissed) and a reorder scene with no prerequisite to break. Trade-off: a synthetic voice.
 - **Agent's role:** the agent proposed the pipeline and wrote the script and narration; I approved the downloads (Playwright, ffmpeg).
-- **Commits:**
+- **Commits:** `e1fb8d2`, `d3c5ec9`
 - **Looking back:**
 
 ## Anything else

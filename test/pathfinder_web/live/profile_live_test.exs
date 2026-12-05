@@ -75,7 +75,12 @@ defmodule PathfinderWeb.ProfileLiveTest do
     view |> element("#plan-sessions") |> render_click()
     render_async(view)
 
-    assert has_element?(view, "#coaching-source", "AI is off (no API key set), using rules.")
+    assert has_element?(
+             view,
+             "#coaching-source",
+             "AI is switched off here (no API key set up), so simple rules made this instead."
+           )
+
     assert has_element?(view, "#sessions li")
     assert has_element?(view, "#next-session", "What Node.js is for")
 

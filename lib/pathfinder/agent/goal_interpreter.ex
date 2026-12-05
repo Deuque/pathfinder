@@ -9,6 +9,22 @@ defmodule Pathfinder.Agent.GoalInterpreter do
   @kinds ~w(role project stack)
   @max_targets 8
 
+  @role_skills [
+    {~r/\b(back[- ]?end|server[- ]side|api developer)\b/,
+     ["Node.js", "REST API", "PostgreSQL", "Docker"]},
+    {~r/\b(front[- ]?end|web developer|ui developer)\b/,
+     ["React.js", "TypeScript", "CSS", "Tailwind"]},
+    {~r/\bfull[- ]?stack\b/, ["React.js", "Node.js", "TypeScript", "PostgreSQL"]},
+    {~r/\b(mobile|ios|android|app developer)\b/, ["React Native", "Flutter"]},
+    {~r/\b(devops|cloud|sre|platform engineer|infrastructure)\b/,
+     ["Docker", "Kubernetes", "Terraform", "GitHub Actions"]},
+    {~r/\b(data engineer|data pipelines?)\b/, ["Python", "SQL", "Data Engineering"]},
+    {~r/\b(data analy|data scien|analyst)/, ["Python", "Pandas", "SQL", "Data Analytics"]},
+    {~r/\b(machine learning|ml engineer|ai engineer|llm|ai apps?)\b/,
+     ["Python", "Machine Learning", "AI Engineering", "RAG"]},
+    {~r/\b(qa|tester|testing|test automation)\b/, ["Automation Testing", "Playwright", "Cypress"]}
+  ]
+
   @spec interpret(String.t()) :: Agent.Result.t()
   def interpret(text) do
     Agent.run(
@@ -46,18 +62,32 @@ defmodule Pathfinder.Agent.GoalInterpreter do
   @spec rules(String.t()) :: map()
   def rules(text) do
     text = String.downcase(text)
-    ids = for skill <- SkillGraph.all(), mentions?(text, skill.name), do: skill.id
+    named = for skill <- SkillGraph.all(), mentions?(text, skill.name), do: skill.id
+    by_role = role_skill_ids(text)
+    ids = Enum.uniq(named ++ by_role)
 
     %{
       kind: guess_kind(text),
       target_ids: Enum.take(ids, @max_targets),
-      rationale:
-        if(ids == [],
-          do: "No skill names found in your goal. Pick target skills yourself.",
-          else: "Matched skill names mentioned in your goal."
-        )
+      rationale: rules_rationale(named, by_role)
     }
   end
+
+  defp role_skill_ids(text) do
+    for {pattern, names} <- @role_skills, text =~ pattern, name <- names do
+      Enum.find(SkillGraph.all(), &(&1.name == name)).id
+    end
+  end
+
+  defp rules_rationale([], []),
+    do:
+      "I couldn't spot a role or a technology in your goal. Try naming one (for example \"backend developer\" or \"React\"), or add skills yourself below."
+
+  defp rules_rationale(_named, []), do: "These are the technologies your goal mentions."
+
+  defp rules_rationale(_named, _by_role),
+    do:
+      "A typical starting set for the kind of role your goal describes. Remove any you don't want."
 
   defp mentions?(text, name) do
     name = String.downcase(name)
@@ -69,7 +99,7 @@ defmodule Pathfinder.Agent.GoalInterpreter do
 
   defp guess_kind(text) do
     cond do
-      text =~ ~r/\b(role|job|position|hire|hired|career)\b/ -> :role
+      text =~ ~r/\b(role|job|position|hire|hired|career|become|developer|engineer)\b/ -> :role
       text =~ ~r/\b(build|ship|app|project|launch|make)\b/ -> :project
       true -> :stack
     end

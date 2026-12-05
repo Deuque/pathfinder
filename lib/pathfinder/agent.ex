@@ -76,7 +76,9 @@ defmodule Pathfinder.Agent do
   defp record({:error, :no_api_key}), do: :ok
   defp record({:error, _}), do: CircuitBreaker.record(:error)
 
-  defp notice(:no_api_key), do: "AI is off (no API key set), using rules."
+  defp notice(:no_api_key),
+    do: "AI is switched off here (no API key set up), so simple rules made this instead."
+
   defp notice(:timeout), do: "AI took too long, using rules."
   defp notice(:circuit_open), do: "AI paused after repeated failures, using rules."
   defp notice(:invalid_output), do: "AI gave an unusable answer twice, using rules."

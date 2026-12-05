@@ -91,7 +91,7 @@ defmodule Pathfinder.AgentTest do
       expect(Mock, :complete, fn _ -> {:error, :no_api_key} end)
 
       assert GoalInterpreter.interpret("Docker").notice ==
-               "AI is off (no API key set), using rules."
+               "AI is switched off here (no API key set up), so simple rules made this instead."
     end
   end
 

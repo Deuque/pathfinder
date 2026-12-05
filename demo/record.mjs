@@ -429,7 +429,15 @@ async function gemini(text) {
       method: "POST",
       headers: {"x-goog-api-key": key, "content-type": "application/json"},
       body: JSON.stringify(body),
+    }).catch((error) => {
+      if (attempt >= 6) throw error
+      console.log(`gemini: ${error.cause?.code || error.message}, retrying in 30 s`)
     })
+
+    if (!response) {
+      await new Promise((resolve) => setTimeout(resolve, 30_000))
+      continue
+    }
 
     if (response.ok) {
       const parts = (await response.json()).candidates?.[0]?.content?.parts || []

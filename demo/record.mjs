@@ -45,41 +45,54 @@ let profileUrl
 
 const scenes = [
   {
+    label: "Pathfinder · a personal learning path",
     say: "Meet Pathfinder. You tell it what you can already do, and where you want to go. It maps the way there, one twenty-minute task a day.",
     run: async (page) => {
-      await page.goto(APP)
-      await page.waitForTimeout(2500)
+      await go(page, APP)
+      await cue(page, "You tell it")
+      await hover(page, page.locator("#profile-form input"))
+      await cue(page, "It maps the way")
+      await hover(page, page.locator("#create-profile"))
+    },
+  },
+  {
+    label: "1 · What Alex knows, read from a CV",
+    say: "Let's set up Alex. Rather than hunting through a hundred skills, Alex just pastes a CV. A GitHub link works too. The AI picks out the skills, with a level, and the evidence for each one.",
+    run: async (page) => {
       await type(page, page.locator("#profile-form input"), "Alex")
       await click(page, page.locator("#create-profile"))
       await page.waitForSelector("#setup-skills")
       profileUrl = page.url()
-    },
-  },
-  {
-    say: "Let's set up Alex. Rather than hunting through a hundred skills, Alex just pastes a CV. A GitHub link works too. The AI picks out the skills, with a level, and the evidence for each one.",
-    run: async (page) => {
-      await hover(page, page.locator("#import-tab-github"))
+      await caption(page)
+      await cue(page, "Alex just pastes")
       await click(page, page.locator("#import-tab-cv"))
       await page.locator("#cv-text").fill(CV)
-      await page.waitForTimeout(600)
+      await cue(page, "A GitHub link")
+      await hover(page, page.locator("#import-tab-github"))
+      await cue(page, "The AI picks out")
       await click(page, page.locator("#cv-import"))
       await page.waitForSelector("#import-review", {timeout: 60_000})
       await page.locator("#import-review").scrollIntoViewIfNeeded()
+      await cue(page, "the evidence")
+      await hover(page, page.locator("#import-review li").first())
     },
   },
   {
+    label: "Alex reviews the suggestions before saving",
     say: "Every suggestion is checked against a fixed skill graph, so nothing gets made up. Alex tweaks one level, and adds the rest.",
     run: async (page) => {
       const levels = page.locator("#import-review select")
+      await cue(page, "Alex tweaks")
       await hover(page, levels.last())
       await levels.last().selectOption("2")
-      await page.waitForTimeout(500)
+      await cue(page, "adds the rest")
       await click(page, page.locator("#import-add"))
       await page.waitForSelector("#known-skills li[id^='skill-']")
       await page.locator("#known-skills").scrollIntoViewIfNeeded()
     },
   },
   {
+    label: "2 · The goal, in plain words",
     say: "Now the goal, in plain words. The AI turns it into target skills, again, only from the graph.",
     run: async (page) => {
       await click(page, page.locator("#setup-next"))
@@ -87,19 +100,27 @@ const scenes = [
       await click(page, page.locator("#interpret-goal"))
       await page.waitForSelector("#interpretation", {timeout: 60_000})
       await page.locator("#interpretation").scrollIntoViewIfNeeded()
+      await hover(page, page.locator("#interpretation"))
+      await page.waitForTimeout(2000)
     },
   },
   {
+    label: "3 · The gap: only what's missing",
     say: "Here's the gap. Just what's missing, plus anything those skills depend on. What Alex already knows is covered, and anything unwanted can be skipped.",
     run: async (page) => {
       await click(page, page.locator("#save-goal"))
       await page.waitForSelector("#gap-missing")
       await page.locator("#gap-missing").scrollIntoViewIfNeeded()
-      await page.waitForTimeout(1500)
-      await page.mouse.wheel(0, 300)
+      await cue(page, "plus anything")
+      await hover(page, page.locator("#gap-missing li").filter({hasText: "Prerequisite"}).first())
+      await cue(page, "already knows")
+      await hover(page, page.locator("#gap-covered"))
+      await cue(page, "can be skipped")
+      await hover(page, page.locator("[id^='gap-remove-']").last())
     },
   },
   {
+    label: "4 · The learning path, as a route",
     say: "And here's the learning path, drawn as a route. Numbered stops, in prerequisite order, from Alex all the way to the goal.",
     run: async (page) => {
       await click(page, page.locator("#plan-path"))
@@ -109,107 +130,175 @@ const scenes = [
     },
   },
   {
+    label: "The AI coach: 20-minute sessions",
     say: "The AI coach breaks each step into twenty-minute sessions, each with a concrete task, and a quick self-check.",
     run: async (page) => {
       await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
       await click(page, page.locator("#plan-sessions"))
       await page.waitForSelector("#next-session", {timeout: 60_000})
+      await cue(page, "a concrete task")
+      await hover(page, page.locator("#next-session"))
+    },
+  },
+  {
+    label: "5 · Progress",
+    say: "Alex does today's session, and checks it off. Finish a whole step, and its stop turns green. The map moves on to what's next.",
+    run: async (page) => {
+      await cue(page, "checks it off")
+      await click(page, page.locator("#complete-today"))
+      await cue(page, "Finish a whole step")
+      await click(page, page.locator("#open-today-step"))
+      await page.waitForSelector("#complete-step")
+      await click(page, page.locator("#complete-step"))
+      await page.waitForTimeout(800)
+      await click(page, page.locator("#close-step"))
+      await page.locator("#skill-map").scrollIntoViewIfNeeded()
+      await cue(page, "The map moves on")
       await page.waitForTimeout(1500)
     },
   },
   {
-    say: "Alex does today's session, and checks it off. Finish a whole step, and its stop turns green. The map moves on to what's next.",
-    run: async (page) => {
-      await click(page, page.locator("#complete-today"))
-      await page.waitForTimeout(1800)
-      await click(page, page.locator("#open-today-step"))
-      await page.waitForSelector("#complete-step")
-      await click(page, page.locator("#complete-step"))
-      await page.waitForTimeout(1200)
-      await click(page, page.locator("#close-step"))
-      await page.locator("#skill-map").scrollIntoViewIfNeeded()
-      await page.waitForTimeout(2500)
-    },
-  },
-  {
+    label: "Re-plan: Alex drops a skill",
     say: "Change of plans? Alex drops a skill they don't need. The path is re-planned, finished work is kept, and a short note explains exactly what changed.",
     run: async (page) => {
       await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
       await click(page, page.locator("#open-editor"))
-      await page.waitForTimeout(600)
+      await cue(page, "Alex drops")
       const unwanted = page
         .locator("#editor #gap-missing > li")
         .filter({hasNotText: /Java|Spring Boot|SQL/})
         .last()
         .locator("[id^='gap-remove-']")
       await click(page, unwanted)
-      await page.waitForTimeout(1200)
+      await cue(page, "The path is re-planned")
       await click(page, page.locator("#close-editor"))
       await page.waitForSelector("#what-changed")
+      await cue(page, "a short note")
       await hover(page, page.locator("#what-changed"))
-      await page.waitForTimeout(1500)
-      await page.locator("#skill-map").scrollIntoViewIfNeeded()
     },
   },
   {
-    say: "Life gets busy. Say Alex disappears for four days. Nothing goes overdue. The plan slides forward, starts with a quick recap, and eases back in with a shorter session.",
-    run: async (page) => {
+    label: "4 days later…",
+    before: async (page) => {
+      await caption(page, "Dark mode")
       await page.evaluate(() => window.scrollTo({top: 0, behavior: "smooth"}))
       await click(page, page.locator("button[data-phx-theme='dark']"))
       await page.addInitScript(() => localStorage.setItem("phx:theme", "dark"))
-      await page.waitForTimeout(900)
+      await page.waitForTimeout(1200)
+    },
+    say: "Life gets busy. Say Alex disappears for four days. Nothing goes overdue. The plan slides forward, starts with a quick recap, and eases back in with a shorter session.",
+    run: async (page) => {
+      await caption(page, "")
+      await cue(page, "Nothing goes overdue")
       const later = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10)
-      await page.goto(`${profileUrl}?today=${later}`)
+      await go(page, `${profileUrl}?today=${later}`)
       await page.waitForSelector("#recap")
+      await cue(page, "starts with a quick recap")
       await hover(page, page.locator("#recap"))
-      await page.waitForTimeout(2500)
     },
   },
   {
+    label: "Reorder: Spring Boot moved before Java, which it needs",
     say: "Disagree with the order? Move a step. If that breaks a prerequisite, the coach pushes back, and explains why.",
+    hold: 4,
     run: async (page) => {
       await page.locator("#skill-map").scrollIntoViewIfNeeded()
       await click(page, page.locator("#reorder-from-map"))
       await page.waitForSelector("#steps")
-      await click(page, await stepToMoveUp(page))
+      await cue(page, "Move a step")
+      await dragStepUp(page)
       await page.waitForSelector("#debate p", {timeout: 60_000})
       await page.locator("#debate").scrollIntoViewIfNeeded()
-      await page.waitForTimeout(2500)
+      await cue(page, "explains why")
+      await hover(page, page.locator("#debate p").last())
     },
   },
   {
+    label: "The AI switched off on purpose (LLM_MODE=fail)",
     say: "Now, what if the AI fails? This is the same app, with every AI call forced to fail. Ask for suggestions, and simple rules step in. The screen says so, and nothing breaks.",
     run: async (page) => {
-      await page.goto(profileUrl.replace(APP, RULES))
+      await go(page, profileUrl.replace(APP, RULES))
       await page.waitForSelector("#dashboard")
       await click(page, page.locator("#open-editor"))
-      await page.waitForTimeout(600)
       const goal = page.locator("#goal-text")
       await goal.scrollIntoViewIfNeeded()
       await goal.fill("")
       await type(page, goal, "Frontend developer")
+      await cue(page, "Ask for suggestions")
       await click(page, page.locator("#interpret-goal"))
       await page.waitForSelector("#interpretation-source")
       await page.locator("#interpretation").scrollIntoViewIfNeeded()
+      await cue(page, "The screen says so")
       await hover(page, page.locator("#interpretation-source"))
     },
   },
   {
+    label: "Every AI call has a rules fallback",
     say: "Timeouts, bad answers, and outages all land here, after one retry. And if failures keep coming, a circuit breaker pauses the AI for a minute.",
     run: async (page) => {
-      await page.waitForTimeout(2000)
+      await cue(page, "a circuit breaker")
       await click(page, page.locator("#close-editor"))
     },
   },
   {
+    label: "Pathfinder · Elixir + Phoenix LiveView",
     say: "That's Pathfinder. Elixir, Phoenix LiveView, and an AI coach that can't make things up. Thanks for watching.",
     run: async (page) => {
-      await page.goto(profileUrl)
+      await go(page, profileUrl)
       await page.waitForSelector("#dashboard")
-      await page.waitForTimeout(1500)
+      await page.locator("#skill-map").scrollIntoViewIfNeeded()
     },
   },
 ]
+
+// The scene being recorded, so actions can wait for the words that describe them.
+let current = {at: 0, length: 0, text: "", label: ""}
+let start = 0
+
+// Waits until the narration reaches `phrase`, estimated by its position in the line.
+async function cue(page, phrase) {
+  const index = current.text.indexOf(phrase)
+  if (index < 0) throw new Error(`"${phrase}" is not in: ${current.text}`)
+  const due = current.at + (index / current.text.length) * current.length
+  const wait = due - (Date.now() - start) / 1000
+  if (wait > 0) await page.waitForTimeout(wait * 1000)
+}
+
+async function go(page, url) {
+  await page.goto(url)
+  await caption(page)
+}
+
+// A label at the bottom of the screen saying what the scene shows.
+async function caption(page, text = current.label) {
+  await page.evaluate((text) => {
+    let box = document.getElementById("demo-caption")
+    if (!box) {
+      box = document.createElement("div")
+      box.id = "demo-caption"
+      box.style.cssText =
+        "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2147483646;padding:9px 20px;" +
+        "border-radius:999px;background:linear-gradient(90deg,#6366f1,#ec4899);color:#fff;font:600 17px/1.2 system-ui,sans-serif;" +
+        "box-shadow:0 10px 30px rgba(0,0,0,.35);transition:opacity .3s;pointer-events:none;white-space:nowrap"
+      document.body.appendChild(box)
+    }
+    box.textContent = text
+    box.style.opacity = text ? "1" : "0"
+  }, text)
+}
+
+async function dragStepUp(page) {
+  const handle = (await stepToMoveUp(page)).locator("xpath=ancestor::li[1]").locator("[data-drag-handle]")
+  const row = handle.locator("xpath=ancestor::li[1]")
+  const above = row.locator("xpath=preceding-sibling::li[1]")
+  await hover(page, handle)
+  const from = await handle.boundingBox()
+  const to = await above.boundingBox()
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, to.y + 8, {steps: 40})
+  await page.waitForTimeout(500)
+  await page.mouse.up()
+}
 
 async function stepToMoveUp(page) {
   const names = await page.locator("#steps > li").allInnerTexts()
@@ -242,14 +331,18 @@ const CURSOR = () => {
 async function hover(page, locator) {
   await locator.scrollIntoViewIfNeeded()
   const box = await locator.boundingBox()
-  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {steps: 25})
-  await page.waitForTimeout(250)
+  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {steps: 35})
+  await page.waitForTimeout(350)
 }
 
 async function click(page, locator) {
   await hover(page, locator)
+  await locator.evaluate((el) =>
+    el.animate([{boxShadow: "0 0 0 0 rgba(236,72,153,.7)"}, {boxShadow: "0 0 0 10px rgba(236,72,153,0)"}], {duration: 600}),
+  )
+  await page.waitForTimeout(450)
   await locator.click()
-  await page.waitForTimeout(400)
+  await page.waitForTimeout(500)
 }
 
 async function type(page, locator, text) {
@@ -403,15 +496,18 @@ async function main() {
   const context = await browser.newContext({viewport: SIZE, recordVideo: {dir: OUT, size: SIZE}})
   await context.addInitScript(CURSOR)
   const page = await context.newPage()
-  const start = Date.now()
+  start = Date.now()
   const cues = []
 
   for (const [i, scene] of scenes.entries()) {
+    if (scene.before) await scene.before(page)
     const at = (Date.now() - start) / 1000
+    current = {at, length: lines[i].length, text: scene.say, label: scene.label}
     cues.push({at, ...lines[i], text: scene.say})
     console.log(`scene ${i + 1}/${scenes.length} at ${at.toFixed(1)}s`)
+    if (page.url() !== "about:blank") await caption(page)
     await scene.run(page)
-    const left = at + lines[i].length + 0.6 - (Date.now() - start) / 1000
+    const left = at + lines[i].length + (scene.hold || 1.2) - (Date.now() - start) / 1000
     if (left > 0) await page.waitForTimeout(left * 1000)
   }
 

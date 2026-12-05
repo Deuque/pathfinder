@@ -67,6 +67,7 @@ defmodule Pathfinder.Paths.Graph do
     %{
       id: node_id(step.skill_id),
       label: step_label(step),
+      name: SkillGraph.get(step.skill_id).name,
       kind: "step",
       skill_id: step.skill_id,
       step_id: step.id,

@@ -778,7 +778,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
               id="skill-map"
               phx-hook="SkillMap"
               phx-update="ignore"
-              class="corkboard h-[620px] w-full rounded-2xl"
+              class="route-board h-[620px] w-full rounded-2xl"
               aria-label="Skill map. The same path is available in the list view."
             >
             </div>
@@ -959,20 +959,27 @@ defmodule PathfinderWeb.ProfileLive.Show do
   defp legend(assigns) do
     ~H"""
     <div
-      class="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded-xl bg-black/45 px-3 py-2 text-[11px] font-medium text-white backdrop-blur"
+      class="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded-xl bg-black/40 px-3 py-2 text-[11px] font-medium text-white/90 backdrop-blur"
       aria-hidden="true"
     >
-      <span class="flex items-center gap-1">
-        <span class="size-2.5 rounded-full bg-[#c62828] ring-2 ring-white/60"></span> You
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-full bg-gradient-to-br from-primary to-secondary"></span> You
       </span>
-      <span class="flex items-center gap-1"><span class="size-2.5 rounded bg-[#ffd54f]"></span> Goal</span>
-      <span class="flex items-center gap-1"><span class="size-2.5 rounded bg-[#f6efdc]"></span>
-      To learn</span>
-      <span class="flex items-center gap-1"><span class="size-2.5 rounded bg-[#cfd6dc]"></span>
-      Known / done</span>
-      <span class="flex items-center gap-1"><span class="h-0.5 w-4 bg-[#ef5350]"></span> Needs</span>
-      <span class="flex items-center gap-1">
-        <span class="h-0.5 w-4 border-t-2 border-dashed border-[#64b5f6]"></span> Builds on
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-full bg-[#ec4899]"></span> Next stop
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-full border-2 border-[#a5b4fc] bg-white"></span> To learn
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-full border-2 border-[#fbbf24] bg-white"></span>
+        Part of your goal
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="size-2.5 rounded-full bg-[#10b981]"></span> Done
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="h-2.5 w-4 rounded bg-[#334155] ring-1 ring-[#64748b]"></span> You know this
       </span>
     </div>
     """

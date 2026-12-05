@@ -225,24 +225,31 @@ defmodule PathfinderWeb.ProfileLive.Index do
     <div class="rise rise-2 relative mx-auto w-full max-w-md" aria-hidden="true">
       <div class="absolute -inset-6 rounded-[2.5rem] bg-gradient-to-br from-primary/30 via-secondary/20 to-transparent blur-2xl">
       </div>
-      <div class="corkboard float relative aspect-[4/3.4] overflow-hidden rounded-[2rem] shadow-2xl">
+      <div class="route-board float relative aspect-[4/3.4] overflow-hidden rounded-[2rem] shadow-2xl">
         <svg viewBox="0 0 400 340" class="absolute inset-0 size-full">
+          <defs>
+            <linearGradient id="hero-road" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0" stop-color="#10b981" />
+              <stop offset="0.45" stop-color="#6366f1" />
+              <stop offset="1" stop-color="#ec4899" />
+            </linearGradient>
+          </defs>
           <path
             d="M70 270 C 120 240, 110 190, 160 180 S 250 200, 260 140 S 320 80, 335 60"
             fill="none"
-            stroke="#c62828"
-            stroke-width="3"
+            stroke="url(#hero-road)"
+            stroke-width="6"
             stroke-linecap="round"
             class="draw"
           />
         </svg>
-        <span class="pop absolute left-[11%] top-[73%] grid size-12 place-items-center rounded-full bg-[#c62828] text-xs font-bold text-white shadow-lg ring-4 ring-white/40">
+        <span class="pop absolute left-[11%] top-[73%] grid size-12 place-items-center rounded-full bg-gradient-to-br from-[#6366f1] to-[#ec4899] text-xs font-bold text-white shadow-lg ring-4 ring-white/70">
           You
         </span>
-        <.hero_note left="34%" top="46%" delay="0.7s" text="Step 1" />
-        <.hero_note left="58%" top="34%" delay="1.2s" text="Step 2" />
+        <.hero_stop left="36%" top="49%" delay="0.7s" text="✓" done />
+        <.hero_stop left="61%" top="37%" delay="1.2s" text="2" />
         <span
-          class="pop absolute left-[76%] top-[8%] flex items-center gap-1 rounded-md bg-[#ffd54f] px-3 py-2 text-sm font-bold text-[#3e2723] shadow-xl"
+          class="pop absolute left-[76%] top-[8%] flex items-center gap-1 rounded-lg bg-[#fbbf24] px-3 py-2 text-sm font-bold text-[#422006] shadow-xl"
           style="animation-delay: 1.8s"
         >
           <.icon name="hero-flag-solid" class="size-4" /> Goal
@@ -263,11 +270,16 @@ defmodule PathfinderWeb.ProfileLive.Index do
   attr :top, :string, required: true
   attr :delay, :string, required: true
   attr :text, :string, required: true
+  attr :done, :boolean, default: false
 
-  defp hero_note(assigns) do
+  defp hero_stop(assigns) do
     ~H"""
     <span
-      class="pop absolute rounded-md bg-[#f6efdc] px-3 py-2 text-sm font-semibold text-[#3e2723] shadow-lg"
+      class={[
+        "pop absolute grid size-10 place-items-center rounded-full text-base font-extrabold shadow-lg ring-4",
+        @done && "bg-[#10b981] text-white ring-[#6ee7b7]/60",
+        !@done && "bg-[#ec4899] text-white ring-[#fbcfe8]/60"
+      ]}
       style={"left: #{@left}; top: #{@top}; animation-delay: #{@delay}"}
     >
       {@text}

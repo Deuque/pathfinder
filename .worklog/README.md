@@ -139,5 +139,17 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** `3d18f84`
 - **Looking back:**
 
+### D9. The skill map as a route, not a detective board
+
+- **When:** day 1
+- **Area:** interface
+- **Context:** the first map (red strings on a corkboard, breadth-first tree from "you") worked, but step 1 could sit bottom right and step 2 top left: there was no visible way through, and the brown board clashed with the rest of the UI.
+- **Options considered:** tune the tree layout; a winding road through numbered stops from "you" to a goal flag, positioned in the hook, with known skills as chips by the stop they help.
+- **Choice:** the road. Stops are numbered (✓ when done), the next one pulses and its road segment flows; goal skills get a gold ring; step-to-step prerequisite lines are hidden (the road already respects them) and show on hover; a night-map board in the app's colours. Same server events, so reveal, re-plan and reorder needed no changes.
+- **Why:** a newcomer should see "where am I, what's next, how far to go" at a glance; that's the route, not the dependency tree. Trade-off: the dependency structure is less visible (hover and the list view still show it).
+- **Agent's role:** I said the map design could be better; the agent proposed the route map, built it, and checked reveal, completion and re-plan in the browser (which also exposed the D6 schedule bug fixed alongside).
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

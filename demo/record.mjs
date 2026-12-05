@@ -295,7 +295,7 @@ async function gemini(text) {
   geminiModel ||= await geminiTtsModel(key)
 
   const body = {
-    contents: [{parts: [{text: `Say warmly and naturally: ${text}`}]}],
+    contents: [{parts: [{text: text}]}],
     generationConfig: {
       responseModalities: ["AUDIO"],
       speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: VOICE}}},

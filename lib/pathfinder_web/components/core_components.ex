@@ -62,6 +62,8 @@ defmodule PathfinderWeb.CoreComponents do
       :if={msg = render_slot(@inner_block) || Phoenix.Flash.get(@flash, @kind)}
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
+      phx-hook=".AutoDismiss"
+      data-kind={@kind}
       role="alert"
       class="toast toast-top toast-end z-50"
       {@rest}
@@ -83,6 +85,14 @@ defmodule PathfinderWeb.CoreComponents do
         </button>
       </div>
     </div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".AutoDismiss">
+      export default {
+        mounted() {
+          if (this.el.dataset.kind === "info") this.timer = setTimeout(() => this.el.click(), 5000)
+        },
+        destroyed() { clearTimeout(this.timer) }
+      }
+    </script>
     """
   end
 

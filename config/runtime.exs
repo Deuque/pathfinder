@@ -28,7 +28,7 @@ if config_env() != :test do
 
   config :pathfinder, Pathfinder.LLM.Gemini,
     api_key: System.get_env("GEMINI_API_KEY"),
-    model: System.get_env("GEMINI_MODEL", "gemini-flash-latest")
+    model: System.get_env("GEMINI_MODEL", "gemini-flash-lite-latest")
 
   config :pathfinder, Pathfinder.LLM.Ollama,
     url: System.get_env("OLLAMA_URL", "http://localhost:11434"),

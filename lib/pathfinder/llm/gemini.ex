@@ -16,15 +16,15 @@ defmodule Pathfinder.LLM.Gemini do
       key ->
         [
           url:
-            @base_url <> Keyword.get(config, :model, "gemini-flash-latest") <> ":generateContent",
+            @base_url <>
+              Keyword.get(config, :model, "gemini-flash-lite-latest") <> ":generateContent",
           headers: [{"x-goog-api-key", key}],
           json: %{
             systemInstruction: %{parts: [%{text: system}]},
             contents: [%{role: "user", parts: [%{text: prompt}]}],
-            generationConfig: %{
-              responseMimeType: "application/json",
-              responseJsonSchema: schema
-            }
+            generationConfig:
+              %{responseMimeType: "application/json", responseJsonSchema: schema}
+              |> put_thinking(config[:thinking])
           },
           receive_timeout: Keyword.get(config, :receive_timeout, 20_000),
           retry: false
@@ -34,6 +34,11 @@ defmodule Pathfinder.LLM.Gemini do
         |> handle_response()
     end
   end
+
+  defp put_thinking(generation_config, nil), do: generation_config
+
+  defp put_thinking(generation_config, thinking),
+    do: Map.put(generation_config, :thinkingConfig, thinking)
 
   defp handle_response(
          {:ok, %Req.Response{status: 200, body: %{"candidates" => [candidate | _]}}}

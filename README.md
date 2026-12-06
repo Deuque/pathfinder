@@ -6,7 +6,7 @@ Pathfinder takes a developer's skills and a goal ("backend developer at a fintec
 
 Built in **Elixir + Phoenix LiveView** for the Proxify "Go beyond your stack" hackathon, by a developer new to Elixir, with Claude Code as the coding agent.
 
-**Demo video:** [watch on Google Drive](https://drive.google.com/file/d/1HMhywdcJJ7kx8vbQfzcaugKOKp52Vg0t/view?usp=sharing) (2:36)
+**Demo video:** [watch on Vimeo](https://vimeo.com/1253028699) (2:36)
 
 ![The learning path as a route from you to the goal](docs/images/map.png)
 

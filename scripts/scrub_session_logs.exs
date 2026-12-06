@@ -3,6 +3,8 @@
 # paths, emails, account ids, and workspace context unrelated to the project.
 #
 #   mix run --no-start scripts/scrub_session_logs.exs ~/.claude/projects/<project>/*.jsonl
+#
+# Names to remove besides the login name go in .scrub-terms (gitignored), one per line.
 
 defmodule Scrub do
   @kept_types ["user", "assistant", "system", "summary"]
@@ -46,7 +48,7 @@ defmodule Scrub do
       out = Path.join("agent-sessions", Path.basename(path))
 
       entries = path |> File.stream!() |> Enum.map(&JSON.decode!/1)
-      Process.put(:ids, owner_ids(entries))
+      Process.put(:ids, owner_ids(entries) ++ private_terms())
 
       kept =
         for entry <- entries, entry["type"] in @kept_types do
@@ -56,6 +58,12 @@ defmodule Scrub do
       File.write!(out, Enum.map(kept, &[&1, "\n"]))
       IO.puts("#{out}: #{length(kept)} entries")
     end
+  end
+
+  defp private_terms do
+    extra = if File.exists?(".scrub-terms"), do: File.read!(".scrub-terms"), else: ""
+    terms = [Path.basename(System.user_home!()) | String.split(extra, "\n", trim: true)]
+    for term <- terms, do: Regex.compile!("\\w*" <> Regex.escape(String.trim(term)) <> "\\w*", "i")
   end
 
   # The account and organization ids, and their short prefixes, wherever they appear.

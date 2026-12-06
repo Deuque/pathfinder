@@ -47,3 +47,4 @@ npm-debug.log
 /demo/models/
 .DS_Store
 /demo/voice/
+/.scrub-terms

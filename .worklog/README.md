@@ -189,7 +189,7 @@ Don't squash, rebase or force-push your history, because that removes the link b
 - **Choice:** the second. Fixes: function components got explicit `attr`s and slots instead of the whole `assigns` map, the screens' components moved out of a 1,600-line LiveView, the `Profiles` context and every schema got typespecs, and Credo was added and passes in strict mode (also part of `mix precommit`).
 - **Why:** passing all assigns defeats LiveView's change tracking and hides each component's inputs; the rest are conventions a fluent reviewer expects. Most other rules (supervised tasks, tagged tuples, no dynamic atoms, streams for lists, Mox only at the model boundary) already held.
 - **Agent's role:** found the skill set, read its rules, reviewed and made the fixes; the first three commits went in before this entry, so they lack the trailer.
-- **Commits:** `a4b5630`, `89059b6`, `a57a963`
+- **Commits:** `a4b5630`, `89059b6`, `a57a963`, `39d9547`
 - **Looking back:**
 
 ## Anything else

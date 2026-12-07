@@ -515,13 +515,74 @@ defmodule PathfinderWeb.ProfileLive.Show do
         class="pointer-events-none fixed inset-0 z-50 size-full"
       ></canvas>
 
-      <.setup :if={@path == nil} {assigns} />
-      <.dashboard :if={@path} {assigns} />
+      <.setup :if={@path == nil} profile={@profile} analysis={@analysis} setup_step={@setup_step}>
+        <:skills_panel>
+          <.skills_panel
+            profile={@profile}
+            skill_query={@skill_query}
+            skill_results={@skill_results}
+            picked_skill={@picked_skill}
+            skill_level={@skill_level}
+          />
+        </:skills_panel>
+        <:goal_panel>
+          <.goal_panel
+            goal_form={@goal_form}
+            goal_text={@goal_text}
+            goal_kind={@goal_kind}
+            draft_targets={@draft_targets}
+            interpretation={@interpretation}
+            interpreting={@interpreting}
+          />
+        </:goal_panel>
+      </.setup>
+
+      <.dashboard
+        :if={@path}
+        profile={@profile}
+        path={@path}
+        summary={@summary}
+        schedule={@schedule}
+        today={@today}
+        view={@view}
+        levels={@levels}
+        selected_skill_id={@selected_skill_id}
+        coaching={@coaching}
+        transfers={@transfers}
+        debate={@debate}
+        debating={@debating}
+        explanation={@explanation}
+        steps={@streams.steps}
+      />
+
+      <.editor_drawer :if={@path} editor_open={@editor_open} analysis={@analysis}>
+        <.skills_panel
+          profile={@profile}
+          skill_query={@skill_query}
+          skill_results={@skill_results}
+          picked_skill={@picked_skill}
+          skill_level={@skill_level}
+        />
+        <.goal_panel
+          goal_form={@goal_form}
+          goal_text={@goal_text}
+          goal_kind={@goal_kind}
+          draft_targets={@draft_targets}
+          interpretation={@interpretation}
+          interpreting={@interpreting}
+        />
+      </.editor_drawer>
     </Layouts.app>
     """
   end
 
   @setup_steps [{1, "What you know"}, {2, "Your goal"}, {3, "Your gap"}, {4, "Your map"}]
+
+  attr :profile, :map, required: true
+  attr :analysis, Gaps.Analysis, required: true
+  attr :setup_step, :integer, required: true
+  slot :skills_panel, required: true
+  slot :goal_panel, required: true
 
   defp setup(assigns) do
     assigns = assign(assigns, steps: @setup_steps)
@@ -579,7 +640,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
       <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div :if={@setup_step == 1} id="setup-skills" class="rise">
-          <.skills_panel {assigns} />
+          {render_slot(@skills_panel)}
           <.wizard_footer>
             <button
               id="setup-next"
@@ -594,7 +655,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
         </div>
 
         <div :if={@setup_step == 2} id="setup-goal" class="rise">
-          <.goal_panel {assigns} />
+          {render_slot(@goal_panel)}
           <.wizard_footer back={1}>
             <button id="save-goal" type="submit" form="goal-form" class="btn btn-primary btn-glow">
               Next: see my gap <.icon name="hero-arrow-right" class="size-4" />
@@ -686,6 +747,21 @@ defmodule PathfinderWeb.ProfileLive.Show do
 
   defp count_label(1, noun), do: "1 #{noun}"
   defp count_label(n, noun), do: "#{n} #{noun}s"
+
+  attr :profile, :map, required: true
+  attr :path, :map, required: true
+  attr :summary, :map, required: true
+  attr :schedule, :map, required: true
+  attr :today, Date, required: true
+  attr :view, :string, required: true
+  attr :levels, :map, required: true
+  attr :selected_skill_id, :integer, default: nil
+  attr :coaching, :map, required: true
+  attr :transfers, :map, required: true
+  attr :debate, :map, default: nil
+  attr :debating, :boolean, required: true
+  attr :explanation, :list, required: true
+  attr :steps, :any, required: true, doc: "the steps stream"
 
   defp dashboard(assigns) do
     ~H"""
@@ -848,7 +924,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
             </p>
             <ol id="steps" phx-update="stream" phx-hook="StepSorter" class="space-y-2">
               <li
-                :for={{dom_id, step} <- @streams.steps}
+                :for={{dom_id, step} <- @steps}
                 id={dom_id}
                 data-step-id={step.id}
                 class={[
@@ -927,11 +1003,13 @@ defmodule PathfinderWeb.ProfileLive.Show do
           />
         </.panel>
       </div>
-
-      <.editor_drawer {assigns} />
     </div>
     """
   end
+
+  attr :editor_open, :boolean, required: true
+  attr :analysis, Gaps.Analysis, required: true
+  slot :inner_block, required: true
 
   defp editor_drawer(assigns) do
     ~H"""
@@ -970,8 +1048,7 @@ defmodule PathfinderWeb.ProfileLive.Show do
           </button>
         </div>
         <div class="flex-1 space-y-5 overflow-y-auto p-5">
-          <.skills_panel {assigns} />
-          <.goal_panel {assigns} />
+          {render_slot(@inner_block)}
           <button id="save-goal" type="submit" form="goal-form" class="btn btn-primary w-full">
             Save goal and update my map
           </button>
@@ -1137,6 +1214,12 @@ defmodule PathfinderWeb.ProfileLive.Show do
     {"5", "Expert"}
   ]
 
+  attr :profile, :map, required: true
+  attr :skill_query, :string, required: true
+  attr :skill_results, :list, required: true
+  attr :picked_skill, SkillGraph.Skill, default: nil
+  attr :skill_level, :string, required: true
+
   defp skills_panel(assigns) do
     assigns = assign(assigns, level_options: @levels)
 
@@ -1287,6 +1370,13 @@ defmodule PathfinderWeb.ProfileLive.Show do
     </.panel>
     """
   end
+
+  attr :goal_form, Phoenix.HTML.Form, required: true
+  attr :goal_text, :string, required: true
+  attr :goal_kind, :atom, required: true
+  attr :draft_targets, :list, required: true
+  attr :interpretation, :map, default: nil
+  attr :interpreting, :boolean, required: true
 
   defp goal_panel(assigns) do
     assigns = assign(assigns, :kinds, @kinds)

@@ -96,6 +96,9 @@ defmodule PathfinderWeb.PathComponents do
     """
   end
 
+  @spec skill_name(pos_integer()) :: String.t()
+  def skill_name(id), do: Pathfinder.SkillGraph.get(id).name
+
   def reason_label(:target), do: "Goal"
   def reason_label(:added), do: "You added"
   def reason_label(:prerequisite), do: "Prerequisite"

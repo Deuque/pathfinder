@@ -3,6 +3,8 @@ defmodule Pathfinder.Profiles.GapOverride do
   import Ecto.Changeset
   import Pathfinder.SkillGraph.Changeset
 
+  @type t :: %__MODULE__{}
+
   schema "gap_overrides" do
     field :skill_id, :integer
     field :action, Ecto.Enum, values: [:add, :remove]

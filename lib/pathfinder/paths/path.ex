@@ -1,6 +1,8 @@
 defmodule Pathfinder.Paths.Path do
   use Ecto.Schema
 
+  @type t :: %__MODULE__{}
+
   schema "paths" do
     field :version, :integer
     field :reason, :string

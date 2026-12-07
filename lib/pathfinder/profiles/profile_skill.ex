@@ -3,6 +3,8 @@ defmodule Pathfinder.Profiles.ProfileSkill do
   import Ecto.Changeset
   import Pathfinder.SkillGraph.Changeset
 
+  @type t :: %__MODULE__{}
+
   schema "profile_skills" do
     field :skill_id, :integer
     field :level, :integer

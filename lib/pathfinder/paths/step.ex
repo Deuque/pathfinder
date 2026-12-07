@@ -1,6 +1,8 @@
 defmodule Pathfinder.Paths.Step do
   use Ecto.Schema
 
+  @type t :: %__MODULE__{}
+
   schema "path_steps" do
     field :skill_id, :integer
     field :position, :integer

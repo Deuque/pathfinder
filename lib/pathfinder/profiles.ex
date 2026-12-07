@@ -6,10 +6,15 @@ defmodule Pathfinder.Profiles do
   alias Pathfinder.Repo
   alias Pathfinder.Profiles.{GapOverride, Profile, ProfileSkill}
 
+  @type result :: {:ok, Profile.t()} | {:error, Ecto.Changeset.t()}
+
+  @spec list_profiles() :: [Profile.t()]
   def list_profiles, do: Repo.all(from p in Profile, order_by: p.name)
 
+  @spec get_profile!(term()) :: Profile.t()
   def get_profile!(id), do: Profile |> Repo.get!(id) |> preload()
 
+  @spec create_profile(map()) :: result()
   def create_profile(attrs) do
     %Profile{}
     |> Profile.changeset(attrs)
@@ -17,8 +22,10 @@ defmodule Pathfinder.Profiles do
     |> preload_ok()
   end
 
+  @spec change_profile(Profile.t(), map()) :: Ecto.Changeset.t()
   def change_profile(%Profile{} = profile, attrs \\ %{}), do: Profile.changeset(profile, attrs)
 
+  @spec set_goal(Profile.t(), map()) :: result()
   def set_goal(%Profile{} = profile, attrs) do
     profile
     |> Profile.goal_changeset(attrs)
@@ -26,8 +33,10 @@ defmodule Pathfinder.Profiles do
     |> preload_ok()
   end
 
+  @spec change_goal(Profile.t(), map()) :: Ecto.Changeset.t()
   def change_goal(%Profile{} = profile, attrs \\ %{}), do: Profile.goal_changeset(profile, attrs)
 
+  @spec put_skill(Profile.t(), map()) :: result()
   def put_skill(%Profile{} = profile, attrs) do
     %ProfileSkill{profile_id: profile.id}
     |> ProfileSkill.changeset(attrs)
@@ -38,6 +47,7 @@ defmodule Pathfinder.Profiles do
     |> reload_profile(profile)
   end
 
+  @spec remove_skill(Profile.t(), pos_integer()) :: Profile.t()
   def remove_skill(%Profile{} = profile, skill_id) do
     Repo.delete_all(
       from s in ProfileSkill, where: s.profile_id == ^profile.id and s.skill_id == ^skill_id
@@ -46,6 +56,7 @@ defmodule Pathfinder.Profiles do
     get_profile!(profile.id)
   end
 
+  @spec put_override(Profile.t(), pos_integer(), :add | :remove) :: result()
   def put_override(%Profile{} = profile, skill_id, action) do
     %GapOverride{profile_id: profile.id}
     |> GapOverride.changeset(%{skill_id: skill_id, action: action})
@@ -56,6 +67,7 @@ defmodule Pathfinder.Profiles do
     |> reload_profile(profile)
   end
 
+  @spec clear_override(Profile.t(), pos_integer()) :: Profile.t()
   def clear_override(%Profile{} = profile, skill_id) do
     Repo.delete_all(
       from o in GapOverride, where: o.profile_id == ^profile.id and o.skill_id == ^skill_id

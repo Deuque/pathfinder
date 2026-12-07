@@ -5,6 +5,8 @@ defmodule Pathfinder.Profiles.Profile do
 
   alias Pathfinder.Profiles.{GapOverride, ProfileSkill}
 
+  @type t :: %__MODULE__{}
+
   schema "profiles" do
     field :name, :string
     field :goal_kind, Ecto.Enum, values: [:role, :project, :stack]

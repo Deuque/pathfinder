@@ -1,6 +1,8 @@
 defmodule Pathfinder.Progress.StudySession do
   use Ecto.Schema
 
+  @type t :: %__MODULE__{}
+
   schema "study_sessions" do
     field :skill_id, :integer
     field :position, :integer

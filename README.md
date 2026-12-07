@@ -47,7 +47,7 @@ Add `?today=YYYY-MM-DD` to a profile URL to see how the plan reacts to missed da
 
 ```sh
 mix test         # 93 tests, no network: the model and GitHub are stubbed
-mix precommit    # compile with warnings as errors, format, test
+mix precommit    # compile with warnings as errors, format, Credo (strict), test
 ```
 
 ## What it does

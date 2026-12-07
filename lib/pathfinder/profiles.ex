@@ -3,8 +3,8 @@ defmodule Pathfinder.Profiles do
 
   import Ecto.Query
 
-  alias Pathfinder.Repo
   alias Pathfinder.Profiles.{GapOverride, Profile, ProfileSkill}
+  alias Pathfinder.Repo
 
   @type result :: {:ok, Profile.t()} | {:error, Ecto.Changeset.t()}
 

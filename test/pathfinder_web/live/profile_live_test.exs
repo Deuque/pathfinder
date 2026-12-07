@@ -4,7 +4,7 @@ defmodule PathfinderWeb.ProfileLiveTest do
   import Mox
   import Phoenix.LiveViewTest
 
-  alias Pathfinder.Agent.CircuitBreaker
+  alias Pathfinder.Agent.{CircuitBreaker, Result, StepCoach}
   alias Pathfinder.LLM.Mock
   alias Pathfinder.Profiles
 
@@ -138,9 +138,9 @@ defmodule PathfinderWeb.ProfileLiveTest do
     {:ok, profile} = Profiles.set_goal(profile, %{goal_kind: :stack, goal_target_ids: [@nodejs]})
     {:ok, path} = Pathfinder.Paths.plan(profile, "first plan")
 
-    result = %Pathfinder.Agent.Result{
+    result = %Result{
       source: :rules,
-      value: Pathfinder.Agent.StepCoach.rules(Pathfinder.SkillGraph.get(@javascript), [])
+      value: StepCoach.rules(Pathfinder.SkillGraph.get(@javascript), [])
     }
 
     [first | _] = Pathfinder.Progress.save_sessions(profile.id, @javascript, result)

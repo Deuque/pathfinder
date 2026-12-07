@@ -4,8 +4,8 @@ defmodule PathfinderWeb.ProfileLive.Show do
   import PathfinderWeb.PathComponents, only: [skill_name: 1]
   import PathfinderWeb.ProfileLive.ShowComponents
 
-  alias Pathfinder.{Gaps, Paths, Profiles, Progress, SkillGraph}
   alias Pathfinder.Agent.{GoalInterpreter, OrderDebate, StepCoach, TransferAdvisor}
+  alias Pathfinder.{Gaps, Paths, Profiles, Progress, SkillGraph}
   alias Pathfinder.Paths.Graph
   alias Pathfinder.Profiles.Profile
 

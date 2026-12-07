@@ -186,7 +186,7 @@ Don't squash, rebase or force-push your history, because that removes the link b
 - **Area:** code quality
 - **Context:** judges score how idiomatic the code is, and I can't judge Elixir style myself.
 - **Options considered:** install a review plugin (the highest-rated, oliver-kriska/claude-elixir-phoenix, runs many parallel agents); read its rules (Elixir, LiveView, Ecto, contexts, testing) and review by hand against them.
-- **Choice:** the second. Fixes: function components got explicit `attr`s and slots instead of the whole `assigns` map, the screens' components moved out of a 1,600-line LiveView, and the `Profiles` context and every schema got typespecs.
+- **Choice:** the second. Fixes: function components got explicit `attr`s and slots instead of the whole `assigns` map, the screens' components moved out of a 1,600-line LiveView, the `Profiles` context and every schema got typespecs, and Credo was added and passes in strict mode (also part of `mix precommit`).
 - **Why:** passing all assigns defeats LiveView's change tracking and hides each component's inputs; the rest are conventions a fluent reviewer expects. Most other rules (supervised tasks, tagged tuples, no dynamic atoms, streams for lists, Mox only at the model boundary) already held.
 - **Agent's role:** found the skill set, read its rules, reviewed and made the fixes; the first three commits went in before this entry, so they lack the trailer.
 - **Commits:** `a4b5630`, `89059b6`, `a57a963`

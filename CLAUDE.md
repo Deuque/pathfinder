@@ -21,7 +21,7 @@ Plan: Fri setup + SkillGraph · Sat Profiles, Gaps, Paths · Sun Progress, re-pl
 - **No secrets anywhere.** API keys only via `System.get_env/1` in `config/runtime.exs`. Never write keys, tokens or `.env` contents into code, tests, fixtures, logs or the database.
 - The skill graph comes from `priv/skills.json` (copied from the starter kit). Never hardcode skills elsewhere. LLM output that names skills must be validated against this graph; unknown skills are dropped.
 - Every LLM call must have a deterministic fallback. The app must work end to end with no API key set.
-- Run `mix format`, `mix compile --warnings-as-errors` and `mix test` before declaring a task done. Report the results.
+- Run `mix format`, `mix compile --warnings-as-errors`, `mix credo --strict` and `mix test` before declaring a task done (`mix precommit` runs them all). Report the results.
 
 ## Stack
 

@@ -9,8 +9,8 @@ defmodule PathfinderWeb.ProfileLive.SkillImport do
 
   import PathfinderWeb.PathComponents
 
-  alias Pathfinder.{GitHub, SkillGraph}
   alias Pathfinder.Agent.SkillExtractor
+  alias Pathfinder.{GitHub, SkillGraph}
 
   @levels [
     {"1 · Heard of it", 1},

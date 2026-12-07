@@ -1,8 +1,6 @@
 # Work log
 
-Record the decisions that shaped your solution, and why you made them. Pick real choices you had to weigh, not every small step. Judges and reviewers read this alongside your code, demo and agent files.
-
-Keep it short: a few lines per field is enough. Don't put your name or other personal details in this file.
+Record the decisions that shaped your solution, and why you made them. Pick real choices you had to weigh, not every small step. Judges and reviewers read this alongside your code, demo and agent files. Keep it short: a few lines per field is enough. Don't put your name or other personal details in this file.
 
 ## Linking decisions to your git history
 
@@ -12,16 +10,7 @@ Every decision must be traceable in your commits. Follow these three rules:
 2. **Log it when you make it.** Add the entry to this file in the same commit as the first code that carries the decision out, or in an earlier commit. Don't write the log at the end.
 3. **Tag every commit that carries the decision out** with a trailer on the last line of the commit message, such as `Decision: D4`. A commit that carries out more than one decision gets one trailer line per decision.
 
-Don't squash, rebase or force-push your history, because that removes the link between this log and your code.
-
-Check your links before you submit:
-
-```
-git log --grep="Decision: D4" --oneline
-git log --oneline -- .worklog/README.md
-```
-
-The first command should list the commits for that decision. The second should show this file growing over the five days, not appearing in one commit at the end.
+Don't squash, rebase or force-push your history, because that removes the link between this log and your code. Check your links before you submit: `git log --grep="Decision: D4" --oneline` should list the commits for that decision, and `git log --oneline -- .worklog/README.md` should show this file growing over the five days.
 
 ## About your build
 
@@ -190,6 +179,18 @@ The first command should list the commits for that decision. The second should s
 - **Agent's role:** wrote both and a test; the fix came from an outside review.
 - **Commits:** `0b0c9e3`
 - **Looking back:** the check only sees the model's own evidence text, so it catches "tried" only when the model repeats the word; the prompt examples cover the rest.
+
+### D14. Review the code against a community Elixir skill set
+
+- **When:** day 4
+- **Area:** code quality
+- **Context:** judges score how idiomatic the code is, and I can't judge Elixir style myself.
+- **Options considered:** install a review plugin (the highest-rated, oliver-kriska/claude-elixir-phoenix, runs many parallel agents); read its rules (Elixir, LiveView, Ecto, contexts, testing) and review by hand against them.
+- **Choice:** the second. Fixes: function components got explicit `attr`s and slots instead of the whole `assigns` map, the screens' components moved out of a 1,600-line LiveView, and the `Profiles` context and every schema got typespecs.
+- **Why:** passing all assigns defeats LiveView's change tracking and hides each component's inputs; the rest are conventions a fluent reviewer expects. Most other rules (supervised tasks, tagged tuples, no dynamic atoms, streams for lists, Mox only at the model boundary) already held.
+- **Agent's role:** found the skill set, read its rules, reviewed and made the fixes; the first three commits went in before this entry, so they lack the trailer.
+- **Commits:** `a4b5630`, `89059b6`, `a57a963`
+- **Looking back:**
 
 ## Anything else
 
